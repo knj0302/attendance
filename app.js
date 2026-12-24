@@ -1,0 +1,265 @@
+'use strict';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const two = n => String(n).padStart(2, '0');
+const dayOf = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const timeOf = (d = new Date()) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+// ───────── 태블릿 안 저장소: faces 얼굴 특징, photos 임시 출결 사진(둘 다 암호화), queue 시트로 보낼 기록, keys 암호 키
+const box = {
+  open() { return this.db ??= new Promise((ok, no) => { const q = indexedDB.open('face-attendance', 1); q.onupgradeneeded = () => ['faces', 'photos', 'queue', 'keys'].forEach(n => q.result.createObjectStore(n)); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); }); },
+  async run(s, mode, f) { const db = await this.open(); return new Promise((ok, no) => { const t = db.transaction(s, mode), r = f(t.objectStore(s)); t.oncomplete = () => ok(r?.result); t.onerror = t.onabort = () => no(t.error); }); },
+  get(s, k) { return this.run(s, 'readonly', o => o.get(k)); }, put(s, k, v) { return this.run(s, 'readwrite', o => o.put(v, k)); },
+  del(s, k) { return this.run(s, 'readwrite', o => o.delete(k)); }, clear(s) { return this.run(s, 'readwrite', o => o.clear()); },
+  keys(s) { return this.run(s, 'readonly', o => o.getAllKeys()); },
+};
+let aes;
+async function secret() { return aes ??= (async () => { let k = await box.get('keys', 'k'); if (!k) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await box.put('keys', 'k', k); } return k; })(); }
+async function lockPut(s, k, v) { const iv = crypto.getRandomValues(new Uint8Array(12)); await box.put(s, k, { iv, data: await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await secret(), new TextEncoder().encode(JSON.stringify(v))) }); }
+async function lockGet(s, k) { const v = await box.get(s, k); return v ? JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: v.iv }, await secret(), v.data))) : null; }
+
+// ───────── 구글 시트 연결 (Apps Script 웹앱)
+const conf = k => JSON.parse(localStorage.getItem('fa-' + k) || 'null'), keep = (k, v) => localStorage.setItem('fa-' + k, JSON.stringify(v));
+let link = conf('link'), cfg = { school: '얼굴인식 출결', lateAt: '09:00', strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
+const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.' };
+async function call(action, body = {}) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
+  try {
+    const r = await fetch(link.url, { method: 'POST', body: JSON.stringify({ action, key: link.key, ...body }), signal: c.signal }), j = await r.json();
+    if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j;
+  } finally { clearTimeout(t); }
+}
+const why = e => REASON[e?.code] || '구글 시트에 연결하지 못했습니다. 인터넷과 웹앱 주소를 확인해 주세요.';
+function take(j) {
+  cfg = j.config; students = new Map(j.students.map(s => [s.no, s])); if (j.date === today) server = j.records;
+  keep('cache', { config: cfg, students: j.students, date: j.date, records: j.records }); online = loaded = true; paint();
+}
+let syncing = null, again = false;
+function sync() { if (syncing) { again = true; return syncing; } return syncing = doSync().finally(() => { syncing = null; if (again) { again = false; sync().catch(() => {}); } }); }
+async function doSync() {
+  try {
+    const send = queue.slice(0, 50), j = await call(send.length ? 'record' : 'sync', send.length ? { items: send } : {});
+    for (const it of send) await box.del('queue', it.id);
+    queue = queue.filter(q => !send.includes(q)); if (j.unknown?.length) toast(`명단에 없는 학번이라 기록하지 못했습니다: ${j.unknown.join(', ')}`);
+    take(j); if (queue.length) again = true;
+  } catch (e) { online = false; paint(); throw e; }
+}
+setInterval(() => { if (link && !document.hidden) sync().catch(() => {}); }, 60000);
+addEventListener('online', () => link && sync().catch(() => {}));
+
+// 오늘 기록 = 시트에 있는 것 + 아직 보내는 중인 것
+function recOf(no) {
+  if (server[no]) return server[no];
+  const q = queue.find(q => q.no === no && dayOf(new Date(q.at)) === today); return q && { time: timeOf(new Date(q.at)), sec: timeOf(new Date(q.at)) + ':' + two(new Date(q.at).getSeconds()), status: judge(timeOf(new Date(q.at))), pending: q.method === 'phone' };
+}
+const judge = t => t > cfg.lateAt ? '지각' : '출석';
+async function record(no, method) {
+  const old = recOf(no); if (old) return { old };
+  const d = new Date(), it = { id: crypto.randomUUID(), no, method, at: d.getTime() };
+  await box.put('queue', it.id, it); queue.push(it); paint(); sync().catch(() => {});
+  return { rec: { time: timeOf(d), status: judge(timeOf(d)), pending: method === 'phone' } };
+}
+
+// ───────── 화면 도구
+let toastT; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastT); toastT = setTimeout(() => $('toast').hidden = true, 4500); }
+function ask(t, b, y) { $('at').textContent = t; $('ab').textContent = b; $('ay').textContent = y; $('ask').showModal(); return new Promise(r => { $('ay').onclick = () => { r(true); $('ask').close(); }; $('an').onclick = () => $('ask').close(); $('ask').onclose = () => r(false); }); }
+document.querySelectorAll('.x').forEach(b => b.onclick = () => b.closest('dialog').close());
+let audio; addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); audio.resume(); } catch {} });
+function beep(...f) { if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
+function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
+function paint() {
+  $('school').textContent = cfg.school; const n = students.size, k = [...students.keys()].filter(no => { const r = recOf(no); return r && r.status !== '결석'; }).length;
+  $('count').textContent = loaded ? `오늘 ${k} / ${n}명` : '';
+  $('net').textContent = queue.length ? `시트로 보내는 중 ${queue.length}건` : online === false ? '시트 연결 끊김' : online ? '구글 시트 연결됨' : ''; $('net').className = online === false ? 'off' : 'mute';
+  if (admin) draw(); wheel(); ready();
+}
+function tick() { const d = new Date(); $('clock').textContent = timeOf(d); $('date').textContent = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }); if (dayOf(d) !== today) { today = dayOf(d); server = {}; if (link) sync().catch(() => {}); paint(); } if (admin && Date.now() - touched > 300000 && !$('enroll').open) leave(); }
+let touched = Date.now(); addEventListener('pointerdown', () => touched = Date.now(), true);
+
+// ───────── 출결 원통: 위에서 아래로 시간순. 아래로 쓸면 원통이 돌며 앞서 온 학생이 내려온다.
+const drum = $('drum'), BLANK = 5; let drumKey = '', spun = 0, turning = false;
+function wheel() {
+  const l = [...students.values()].map(s => [s, recOf(s.no)]).filter(([, r]) => r?.time && r.status !== '결석').sort((a, b) => ((a[1].sec || a[1].time) + a[0].no).localeCompare((b[1].sec || b[1].time) + b[0].no)), key = JSON.stringify(l.map(([s, r]) => [s.no, s.name, r.time, r.status, r.pending]));
+  if (key === drumKey) return; const first = !drumKey; drumKey = key; $('none').hidden = l.length > 0;
+  const gap = '<div aria-hidden="true"><p></p></div>'.repeat(BLANK);
+  drum.innerHTML = gap + l.map(([s, r]) => `<div role="listitem"><p class="${r.pending ? 'temp' : r.status === '지각' ? 'late' : ''}"><span class="t">(${esc(r.time)})</span><span>${esc(s.name)}</span>${r.pending ? '<em>임시</em>' : r.status !== '출석' ? `<em>${esc(r.status)}</em>` : ''}</p></div>`).join('') + gap;
+  turn(); if (l.length) newest(first ? 'auto' : 'smooth');
+}
+function newest(how = 'smooth') { const e = drum.children[drum.children.length - 1 - BLANK]; if (e) drum.scrollTo({ top: e.offsetTop + e.offsetHeight / 2 - drum.clientHeight / 2, behavior: how }); }
+function turn() { // 줄마다 원통 표면의 각도를 계산해 기울인다 (줄 맞춤이 어긋나지 않게 안쪽 p만 움직인다)
+  turning = false; const H = drum.clientHeight, R = H * .5, mid = drum.scrollTop + H / 2, h = drum.children[0]?.offsetHeight || 1, n = drum.children.length;
+  const a = Math.max(0, Math.floor((mid - R * 1.7) / h)), b = Math.min(n - 1, Math.ceil((mid + R * 1.7) / h));
+  for (let i = a; i <= b; i++) { const y = i * h + h / 2 - mid, t = y / R, s = drum.children[i].firstElementChild.style; if (Math.abs(t) > 1.5) { s.visibility = 'hidden'; continue; } s.visibility = 'visible'; s.transform = `translateY(${Math.sin(t) * R - y}px) scale(${.72 + .28 * Math.cos(t)}) rotateX(${-t * 57.3}deg)`; s.opacity = Math.max(.12, Math.cos(t)); }
+}
+drum.addEventListener('scroll', () => { if (!turning) { turning = true; requestAnimationFrame(turn); } }, { passive: true });
+for (const e of ['touchstart', 'touchmove', 'wheel', 'pointerdown', 'keydown']) drum.addEventListener(e, () => spun = Date.now(), { passive: true });
+setInterval(() => { if (spun && Date.now() - spun > 8000) { spun = 0; newest(); } }, 1000); // 손을 떼고 8초 뒤 가장 최근 학생으로
+new ResizeObserver(() => { turn(); if (drum.clientHeight) newest('auto'); }).observe(drum);
+
+// ───────── 얼굴 인식
+let engine = false;
+async function loadEngine() {
+  try { await faceapi.tf.setBackend('webgl'); } catch { await faceapi.tf.setBackend('cpu'); } await faceapi.tf.ready();
+  await Promise.all(['tinyFaceDetector', 'faceLandmark68Net', 'faceRecognitionNet'].map(n => faceapi.nets[n].loadFromUri('models')));
+  const c = document.createElement('canvas'); c.width = c.height = 160; c.getContext('2d').fillRect(0, 0, 160, 160);
+  await faceapi.detectAllFaces(c, new faceapi.TinyFaceDetectorOptions({ inputSize: 320 })); await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(c); engine = true;
+}
+// 가장 가까운(큰) 얼굴 하나만 계산한다
+async function readFace(v) {
+  if (v.readyState < 2 || !v.videoWidth) return null;
+  const all = await faceapi.detectAllFaces(v, new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: .5 })); if (!all.length) return null;
+  const big = all.sort((a, b) => b.box.area - a.box.area)[0], b = big.box, near = b.height > v.videoHeight * .24, out = { n: all.length, near, score: big.score, box: b };
+  if (!near) return out;
+  const [crop] = await faceapi.extractFaces(v, [b]), lm = (await faceapi.nets.faceLandmark68Net.detectLandmarks(crop)).shiftBy(Math.max(0, b.x), Math.max(0, b.y));
+  const [flat] = await faceapi.extractFaces(v, [lm.align(null, { useDlibAlignment: true })]);
+  out.desc = await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(flat); return out;
+}
+const dist = (a, b) => { let s = 0; for (let i = 0; i < 128; i++) s += (a[i] - b[i]) ** 2; return Math.sqrt(s); };
+const hasFace = no => faces.has(no) && faces.get(no).name === students.get(no)?.name; // 학번이 다른 학생에게 넘어가면 쓰지 않는다
+function rank(desc, except) { return [...faces.keys()].filter(no => no !== except && hasFace(no)).map(no => { const d = faces.get(no).d.map(x => dist(x, desc)).sort((a, b) => a - b); return [no, (d[0] + (d[1] ?? d[0])) / 2]; }).sort((a, b) => a[1] - b[1]); }
+function match(desc) { const r = rank(desc); return r[0] && r[0][1] <= cfg.strict && (!r[1] || r[1][1] - r[0][1] >= .05) ? r[0][0] : null; }
+
+// ───────── 카메라와 인증 반복
+let stream = null, running = false, hold = 0, admin = false;
+async function openCam() {
+  if (stream?.active) return true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } }); $('cam').srcObject = stream; await $('cam').play().catch(() => {});
+    stream.getVideoTracks()[0].onended = () => { stream = null; running = false; ready(); }; return true;
+  } catch (e) { const m = e?.name === 'NotFoundError' ? '카메라를 찾지 못했습니다.' : e?.name === 'NotReadableError' ? '다른 앱이 카메라를 쓰고 있습니다. 그 앱을 닫고 다시 눌러 주세요.' : '카메라 권한이 필요합니다. 주소창 왼쪽 아이콘 → 권한에서 카메라를 허용한 뒤 다시 눌러 주세요.'; $('smsg').textContent = m; if (admin) toast(m); return false; }
+}
+const awake = async () => { try { await navigator.wakeLock?.request('screen'); } catch {} }; document.addEventListener('visibilitychange', () => { if (!document.hidden && running) awake(); });
+function say(s, m, sub = '') { $('kiosk').dataset.s = s; $('msg').textContent = m; $('sub').textContent = sub; }
+const idle = () => { frame(null); say('idle', '화면을 바라봐 주세요', '얼굴을 네모 안에 맞추면 자동으로 인증됩니다.'); };
+function frame(b) { // 얼굴을 따라다니는 네모 (영상은 화면에 꽉 차게 잘리고 좌우가 뒤집혀 있다)
+  const x = $('box').style, v = $('cam'); if (!b) return x.cssText = '';
+  const W = $('stage').clientWidth, H = $('stage').clientHeight, k = Math.max(W / v.videoWidth, H / v.videoHeight), ox = (W - v.videoWidth * k) / 2, oy = (H - v.videoHeight * k) / 2;
+  x.left = W - (ox + (b.x + b.width / 2) * k) + 'px'; x.top = oy + (b.y + b.height * .46) * k + 'px'; x.width = b.width * k * 1.2 + 'px'; x.height = b.height * k * 1.3 + 'px';
+}
+function shot(size, b) { const v = $('cam'); if (!stream?.active || !v.videoWidth) return ''; const c = document.createElement('canvas'), s = b ? Math.max(b.width, b.height) * 1.35 : 0; c.width = size; c.height = b ? size : Math.round(size * v.videoHeight / v.videoWidth); b ? c.getContext('2d').drawImage(v, b.x + b.width / 2 - s / 2, b.y + b.height / 2 - s / 2, s, s, 0, 0, size, size) : c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .75); }
+async function result(s, name, m, time, pic, voice) { say(s, m); $('face').hidden = !pic; $('card').classList.toggle('nopic', !pic); if (pic) $('face').src = pic; $('cname').textContent = name; $('cmsg').textContent = m; $('ctime').textContent = time; $('card').hidden = false; if (voice) speak(voice); await wait(2600); $('card').hidden = true; $('face').removeAttribute('src'); idle(); }
+
+async function loop() {
+  let cand = null, hits = 0, miss = 0, gone = 0, done = null, warned = false;
+  while (running) {
+    await wait(90); if (hold || document.hidden) { cand = done = null; hits = miss = 0; continue; }
+    let f; try { f = await readFace($('cam')); } catch (e) { console.warn(e); await wait(800); continue; } if (!running || hold) continue;
+    if (!f) { if (++gone === 5) { done = cand = null; hits = miss = 0; warned = false; idle(); } continue; }
+    gone = 0; frame(f.box);
+    if (!f.near) { cand = null; hits = 0; if (!done) say('idle', '조금 더 가까이 와 주세요'); continue; }
+    const no = match(f.desc); if (no && no === done) continue;
+    if (!no) { cand = null; hits = 0; if (++miss >= 12) { done = null; say('bad', '얼굴을 확인할 수 없습니다', '마스크나 모자를 벗고 다시 봐 주세요. 계속 안 되면 ‘핸드폰 번호 출결’을 눌러 주세요.'); if (!warned) { warned = true; beep(220); speak('얼굴을 확인할 수 없습니다. 마스크를 벗어 주세요.'); } } else if (!done) say('idle', '얼굴을 확인하고 있습니다'); continue; }
+    hits = no === cand ? hits + 1 : 1; cand = no; if (hits < 3) { if (miss < 12) say('idle', '얼굴을 확인하고 있습니다'); continue; }
+    miss = 0; const pic = shot(240, f.box), name = students.get(no).name;
+    try {
+      const { rec, old } = await record(no, 'face');
+      if (rec) { beep(660, 880); await result(rec.status === '지각' ? 'late' : 'ok', name, rec.status === '지각' ? '지각으로 기록되었습니다' : '출석 인증되었습니다', rec.time, pic, rec.status === '지각' ? '지각입니다.' : '인증되었습니다.'); }
+      else await result(old.pending ? 'temp' : 'ok', name, old.pending ? '임시 출결 상태입니다. 선생님 확인을 기다려 주세요' : `이미 ${old.status} 처리되었습니다`, old.time || '', pic);
+      done = no;
+    } catch (e) { console.warn(e); say('bad', '기록하지 못했습니다', '태블릿 저장 공간을 확인해 주세요.'); await wait(3000); }
+    cand = null; hits = 0;
+  }
+}
+let engineErr = '';
+function ready() {
+  $('start').hidden = running; $('box').hidden = !running; if (running) return;
+  $('link').hidden = !!link && loaded; const ok = link && loaded && engine; $('go').hidden = !ok;
+  if (engineErr) $('smsg').textContent = engineErr; else if (link && loaded) $('smsg').textContent = engine ? '버튼을 누르면 카메라가 켜지고 출결이 시작됩니다.' : '얼굴 인식 기능을 불러오는 중입니다. 처음 한 번은 시간이 걸립니다.';
+}
+async function begin() { $('go').disabled = true; const ok = await openCam(); $('go').disabled = false; if (!ok || running) return; running = true; awake(); ready(); idle(); loop(); }
+$('go').onclick = () => { document.documentElement.requestFullscreen?.().catch(() => {}); begin(); };
+
+// ───────── 숫자판
+const pad = { mode: '', v: '', no: null, fail: 0, until: 0 };
+$('keys').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '전체삭제', 0, '지우기'].map(k => `<button data-k="${k}"${typeof k === 'string' ? ' style="font-size:18px"' : ''}>${k}</button>`).join('');
+function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = mode === 'phone' ? '핸드폰 번호로 임시 출결' : '선생님 PIN'; $('padmsg').textContent = mode === 'phone' ? '본인 번호의 010 다음 8자리를 눌러 주세요.' : 'PIN을 누르고 확인을 누르세요.'; $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
+$('pad').onclose = () => { hold = Math.max(0, hold - 1); pad.v = ''; };
+function show() { const v = pad.v.padEnd(8, '_'); $('disp').textContent = pad.mode === 'phone' ? `010-${v.slice(0, 4)}-${v.slice(4)}` : '●'.repeat(pad.v.length) || '\u00a0'; }
+function press(k) { if ($('padin').hidden) return; pad.v = k === '지우기' ? pad.v.slice(0, -1) : k === '전체삭제' ? '' : pad.v.length < 8 ? pad.v + k : pad.v; show(); if (pad.mode === 'phone' && pad.v.length === 8) find(); }
+$('keys').onclick = e => e.target.dataset.k && press(e.target.dataset.k); $('pad').addEventListener('keydown', e => { if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') press('지우기'); });
+function blocked() { const s = Math.ceil((pad.until - Date.now()) / 1000); if (s <= 0) return false; pad.v = ''; show(); $('padmsg').textContent = `여러 번 틀렸습니다. ${s}초 뒤에 다시 해 주세요.`; return true; }
+const mask = n => n.length < 3 ? n[0] + '*' : n[0] + '*'.repeat(n.length - 2) + n.at(-1);
+function find() {
+  if (blocked()) return; const hit = [...students.values()].filter(s => s.phone === '010' + pad.v);
+  if (hit.length !== 1) { pad.v = ''; show(); $('padmsg').textContent = hit.length ? '두 학생이 같은 번호로 등록되어 있습니다. 선생님께 말씀드려 주세요.' : '등록되지 않은 번호입니다. 다시 눌러 주세요.'; if (++pad.fail >= 5) { pad.fail = 0; pad.until = Date.now() + 30000; blocked(); } return; }
+  pad.no = hit[0].no; $('padin').hidden = true; $('who').hidden = false; $('who').textContent = `${mask(hit[0].name)}${hit[0].cls ? ' · ' + hit[0].cls : ''}`; $('padmsg').textContent = '본인이 맞나요?' + (stream?.active ? ' 선생님 확인용 사진 1장이 저장됩니다.' : ''); $('padno').textContent = '아니에요'; $('padyes').textContent = '네, 저예요'; $('padyes').hidden = false;
+}
+$('padno').onclick = () => $('pad').close();
+let pin = '';
+$('padyes').onclick = async () => {
+  $('padyes').disabled = true;
+  try {
+    if (pad.mode === 'phone') {
+      const no = pad.no, pic = shot(480); pad.fail = 0; const { rec, old } = await record(no, 'phone'); if (rec && pic) await lockPut('photos', today + '_' + no, pic).catch(console.warn);
+      hold++; $('pad').close(); if (rec) beep(660, 880);
+      await result(old && !old.pending ? 'ok' : 'temp', students.get(no)?.name ?? '', rec ? `임시 ${rec.status}으로 등록되었습니다` : old.pending ? '이미 임시 출결로 등록되어 있습니다' : `이미 ${old.status} 처리되었습니다`, (rec || old).time || '', pic, rec ? '임시 출결로 등록되었습니다.' : ''); hold = Math.max(0, hold - 1);
+    } else { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; await call('pin', { pin: p }); pin = p; $('pad').close(); enter(); }
+  } catch (e) { pad.v = ''; show(); $('padmsg').textContent = why(e); } finally { $('padyes').disabled = false; }
+};
+$('byphone').onclick = () => loaded ? openPad('phone') : toast('아직 학생 명단을 불러오지 못했습니다.'); $('teacher').onclick = () => openPad('pin');
+
+// ───────── 선생님 메뉴
+let tab = 'face';
+function enter() { admin = true; hold++; $('kiosk').hidden = true; $('admin').hidden = false; go('face'); sync().catch(() => {}); }
+function leave() { if (!admin) return; admin = false; pin = ''; hold = Math.max(0, hold - 1); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('admin').hidden = true; $('kiosk').hidden = false; $('cam').play().catch(() => {}); ready(); if (running) idle(); }
+$('back').onclick = leave; function go(t) { tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.t === t); $('p-' + b.dataset.t).hidden = b.dataset.t !== t; }); draw(); } $('tabs').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
+async function draw() {
+  if (tab === 'face') {
+    const q = $('q').value.trim(), l = [...students.values()].filter(s => !q || s.no.includes(q) || s.name.includes(q));
+    $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
+  } else {
+    const day = today, l = [...students.values()].map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
+    const pics = new Map(await Promise.all(pend.map(async ([s]) => [s.no, await lockGet('photos', day + '_' + s.no).catch(() => null)]))); if (!admin || tab !== 'day') return;
+    l.sort((a, b) => (b[1]?.pending ? 1 : 0) - (a[1]?.pending ? 1 : 0));
+    $('dlist').innerHTML = l.map(([s, r]) => `<article>${pics.get(s.no) ? `<img src="${esc(pics.get(s.no))}" alt="임시 출결 때 찍힌 사진">` : ''}<div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${!r ? 'mute' : r.status === '출석' && !r.pending ? 'on' : 'off'}">${r ? `${esc(r.time)} ${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div>${r?.pending ? `<div style="display:grid;gap:6px"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : ''}</article>`).join('');
+  }
+}
+$('q').oninput = draw; $('reload').onclick = () => sync().then(() => toast('명단을 새로 불러왔습니다.'), e => toast(why(e)));
+async function confirmTemp(nos, yes) { try { if (queue.length) await sync(); const day = today; take(await call(yes ? 'approve' : 'reject', { pin, date: day, nos })); for (const n of nos) await box.del('photos', day + '_' + n); toast(yes ? '확인했습니다. 시트에도 반영했습니다.' : '기록을 취소했습니다.'); } catch (e) { toast(why(e)); } }
+$('dlist').onclick = async e => { const { y, n } = e.target.dataset; if (y) { e.target.disabled = true; await confirmTemp([y], true); draw(); } if (n && await ask('임시 출결을 취소할까요?', `${students.get(n).name} 학생의 오늘 기록이 시트에서 지워집니다.`, '기록 취소')) confirmTemp([n], false); };
+$('okall').onclick = async () => { const nos = [...students.keys()].filter(n => recOf(n)?.pending); if (await ask(`${nos.length}명을 모두 확인할까요?`, '사진을 보고 본인이 맞는지 확인한 뒤 눌러 주세요. 확인하면 사진은 지워집니다.', '모두 확인')) confirmTemp(nos, true); };
+const mark = (no, on) => call('face', { pin, no, on }).catch(e => toast('얼굴은 태블릿에 반영했지만 시트의 ‘얼굴등록일’은 바꾸지 못했습니다.'));
+$('flist').onclick = async e => { const { f, d } = e.target.dataset; if (f) openEnroll(f); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await box.del('faces', d); faces.delete(d); draw(); mark(d, false); } };
+$('wipe').onclick = async () => { if (!await ask('얼굴 정보를 모두 삭제할까요?', `이 태블릿에 저장된 ${faces.size}명의 얼굴 정보와 임시 출결 사진이 지워지며 되돌릴 수 없습니다.`, '모두 삭제')) return; await box.clear('faces'); await box.clear('photos'); faces.clear(); draw(); toast('모두 삭제했습니다.'); mark('*', false); };
+
+// 얼굴 등록
+const POSE = ['정면을 봐 주세요', '고개를 왼쪽으로 조금만 돌려 주세요', '고개를 오른쪽으로 조금만 돌려 주세요', '고개를 조금만 들어 주세요', '정면을 보고 살짝 웃어 주세요']; let en = null;
+function openEnroll(no) { en = { no, run: 0 }; $('etitle').textContent = `${students.get(no).name} 얼굴 등록`; $('eck').checked = false; $('ego').disabled = true; $('cons').hidden = false; $('cap').hidden = true; $('enroll').showModal(); }
+$('eck').onchange = () => $('ego').disabled = !$('eck').checked;
+$('ego').onclick = async () => { if (!engine) return toast('얼굴 인식 기능을 아직 불러오는 중입니다.'); if (!await openCam()) return; $('cons').hidden = true; $('cap').hidden = false; $('ecam').srcObject = stream; $('ecam').play().catch(() => {}); capture(); };
+$('again').onclick = () => capture(); $('enroll').onclose = () => { en = null; $('ecam').srcObject = null; if (!running && stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } draw(); };
+async function capture() {
+  const me = en, run = ++me.run, got = [], live = () => en === me && me.run === run, tell = m => $('emsg').textContent = m, dots = () => $('dots').innerHTML = POSE.map((_, i) => `<i class="${i < got.length ? 'y' : ''}"></i>`).join(''); dots(); $('again').hidden = true;
+  while (live() && got.length < POSE.length) {
+    const p = POSE[got.length]; tell(p); speak(p); await wait(1500); let ok = 0, last;
+    while (live() && ok < 2) {
+      await wait(90); touched = Date.now(); let f; try { f = await readFace($('ecam')); } catch (e) { console.warn(e); await wait(600); continue; } if (!live()) return;
+      const h = !f ? '얼굴이 보이지 않습니다. 마스크를 벗고 화면을 봐 주세요.' : f.n > 1 ? '한 명만 화면에 나오게 해 주세요.' : !f.near ? '조금 더 가까이 와 주세요.' : f.score < .6 ? '조금 더 밝은 곳에서 봐 주세요.' : got[0] && dist(got[0], f.desc) > .55 ? '고개를 너무 돌렸습니다. 정면에 가깝게 봐 주세요.' : ''; tell(h || p); ok = h ? 0 : ok + 1; last = f?.desc;
+    }
+    if (!live()) return; got.push(last); dots(); beep(880);
+  }
+  if (!live()) return; const twin = rank(got[0], me.no)[0];
+  if (twin && twin[1] < .42 && !await ask('이미 등록된 학생과 비슷합니다', `${students.get(twin[0]).name} 학생의 얼굴과 아주 비슷합니다. 같은 사람을 두 번 등록하는 것은 아닌지 확인해 주세요.`, '그래도 등록')) { if (live()) { tell('등록하지 않았습니다.'); $('again').hidden = false; } return; } if (!live()) return;
+  const v = { name: students.get(me.no).name, d: got.map(d => Array.from(d, x => +x.toFixed(5))), consentAt: new Date().toISOString() };
+  try { await lockPut('faces', me.no, v); faces.set(me.no, v); tell('등록했습니다. 이제 얼굴로 출결할 수 있습니다.'); speak('등록되었습니다.'); mark(me.no, true); } catch (e) { console.warn(e); tell('얼굴 정보를 저장하지 못했습니다. 시크릿 모드가 아닌지, 저장 공간이 남았는지 확인해 주세요.'); }
+  $('again').hidden = false; draw();
+}
+
+// ───────── 시작
+async function connect(l) { link = l; $('smsg').textContent = '구글 시트에 연결하는 중입니다.'; await sync(); keep('link', l); }
+$('link').onsubmit = async e => { e.preventDefault(); const l = { url: $('lurl').value.trim(), key: $('lkey').value.trim() }; if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(l.url)) return $('smsg').textContent = '웹앱 주소는 https://script.google.com 으로 시작하고 /exec 로 끝나야 합니다.'; try { await connect(l); } catch (x) { link = null; $('smsg').textContent = why(x); } };
+tick(); setInterval(tick, 1000);
+(async () => {
+  navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {});
+  loadEngine().catch(e => { console.error(e); engineErr = '얼굴 인식 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'; }).then(async () => { paint(); try { if (engine && loaded && !running && (await navigator.permissions.query({ name: 'camera' })).state === 'granted') begin(); } catch {} });
+  try {
+    for (const k of await box.keys('faces')) { const v = await lockGet('faces', k).catch(() => null); if (v) faces.set(k, v); }
+    for (const k of await box.keys('queue')) queue.push(await box.get('queue', k)); queue.sort((a, b) => a.at - b.at);
+    const old = dayOf(new Date(Date.now() - 7 * 864e5)); for (const k of await box.keys('photos')) if (k.slice(0, 10) < old) box.del('photos', k);
+  } catch (e) { console.warn(e); toast('이 브라우저에는 얼굴 정보를 저장할 수 없습니다. 시크릿 모드가 아닌지 확인해 주세요.'); }
+  const h = location.hash.match(/^#c=(.+)$/); if (h) { try { const [url, key] = JSON.parse(decodeURIComponent(escape(atob(h[1])))); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) throw 0; history.replaceState(null, '', location.pathname); if (!link || (link.url === url && link.key === key) || await ask('다른 구글 시트에 연결할까요?', '지금 연결된 시트 대신 새 시트에 출결을 기록합니다.', '새 시트에 연결')) { link = { url, key }; keep('link', link); } } catch { toast('연결 주소가 잘못되었습니다.'); } }
+  const c = conf('cache'); if (link && c) { cfg = c.config; students = new Map(c.students.map(s => [s.no, s])); if (c.date === today) server = c.records; loaded = true; }
+  paint(); if (!link) { $('smsg').textContent = '구글 시트와 연결해 주세요. 시트의 [출결관리] → [태블릿 연결 주소]에 있습니다.'; return; }
+  try { await sync(); } catch (e) { if (!loaded) $('smsg').textContent = why(e); else if (e.code) toast(why(e)); }
+})();
