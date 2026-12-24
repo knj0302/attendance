@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<meta name="version" content="3"><title>얼굴인식 출결</title>
+<meta name="version" content="6"><title>얼굴인식 출결</title>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
 <style>
 :root{color-scheme:dark;--night:#07142b;--panel:#0c1f40;--sky:#39c6ff;--ok:#1fb56b;--late:#ff9d2e;--temp:#ffd43b;--bad:#f0474f;--line:#2a4370;--mute:#a9bbdc}
@@ -34,10 +34,8 @@ input[type=checkbox]{width:26px;height:26px;min-height:26px;flex:none}
 #wheel{position:relative;flex:1;min-height:200px;border-radius:14px;overflow:hidden;background:linear-gradient(#030a18,#15305c 30%,#2a5190 50%,#15305c 70%,#030a18);box-shadow:inset 9px 0 12px -6px #000a,inset -9px 0 12px -6px #000a}
 #wheel::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#030a18e6,#030a1800 34%,#030a1800 66%,#030a18e6)}
 #wheel::before{content:"";position:absolute;left:10px;right:10px;top:50%;height:var(--r);transform:translateY(-50%);border-radius:10px;background:#ffffff1c;border:2px solid #ffffff59}
-#drum{--r:76px;position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;touch-action:pan-y}
-#wheel{--r:76px}#drum::-webkit-scrollbar{display:none}
-#drum div{height:var(--r);scroll-snap-align:center;perspective:900px}
-#drum p{height:100%;display:flex;align-items:center;justify-content:center;gap:14px;font-size:clamp(30px,3.3vw,42px);font-weight:700;white-space:nowrap;border-bottom:1px solid #ffffff1f;backface-visibility:hidden;will-change:transform}
+#wheel{--r:76px}#drum{position:absolute;inset:0;overflow:hidden;touch-action:none;perspective:900px;cursor:grab;user-select:none;-webkit-user-select:none}
+#drum div{position:absolute;left:0;right:0;top:0;height:var(--r);display:flex;align-items:center;justify-content:center;gap:14px;font-size:clamp(30px,3.3vw,42px);font-weight:700;white-space:nowrap;border-bottom:1px solid #ffffff1f;backface-visibility:hidden;will-change:transform}
 #drum .t{font-weight:500;font-variant-numeric:tabular-nums}#drum .late{color:#ffb866}#drum .temp{color:var(--temp)}#drum em{font-style:normal;font-size:.55em;font-weight:600}
 #none{position:absolute;inset:0;display:grid;place-content:center;text-align:center;color:var(--mute);font-size:20px;z-index:1;pointer-events:none}
 #box{--c:var(--sky);position:absolute;left:50%;top:46%;width:min(44vh,34vw);height:min(52vh,42vw);transform:translate(-50%,-50%);transition:left .18s,top .18s,width .18s,height .18s}
@@ -84,6 +82,9 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 #enroll{width:min(760px,96vw)}#enroll .v{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:4/3;max-height:54vh;width:100%;margin:12px 0}
 #ecam{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 #dots{display:flex;gap:8px;margin-bottom:14px}#dots i{flex:1;height:10px;border-radius:5px;background:var(--line)}#dots i.y{background:#3fe08f}#emsg{font-size:22px;font-weight:600;min-height:2.7em}
+#edit{width:min(620px,96vw)}#sts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:14px 0}#sts button{padding:8px 4px;font-size:19px;min-height:58px}#sts button[aria-checked=true]{background:#fff;color:#07142b}
+#tl,#wl{display:grid;gap:5px}#wl{margin-top:10px}#edmsg{min-height:1.6em;margin:6px 0;color:var(--temp)}
+#plist{max-height:34vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}#plist label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:#173059;min-height:50px}
 #toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);background:#fff;color:#07142b;padding:12px 20px;border-radius:10px;z-index:9;width:max-content;max-width:92vw;font-weight:600}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -108,12 +109,20 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
   <nav id="tabs" role="tablist"><button role="tab" data-t="face">얼굴 등록</button><button role="tab" data-t="day">오늘 출결</button></nav>
   <section id="p-face"><p class="mute" style="margin-bottom:12px">학생 명단은 구글 시트의 ‘학생명단’에서 고칩니다. 얼굴 정보는 암호화되어 이 태블릿에만 저장됩니다.</p>
     <div class="row" style="margin-bottom:14px"><input id="q" placeholder="학번 또는 이름 찾기" style="width:min(280px,100%)"><button id="reload">명단 새로 불러오기</button><button id="wipe" class="bad">얼굴 정보 모두 삭제</button></div><div id="flist" class="li"></div></section>
-  <section id="p-day" hidden><div class="row" style="margin-bottom:14px"><p id="dsum" class="num" style="font-size:20px"></p><button id="okall" hidden>임시 출결 모두 확인</button></div><div id="dlist" class="li"></div></section>
+  <section id="p-day" hidden><div class="row" style="margin-bottom:14px"><p id="dlim" class="num" style="font-size:20px;font-weight:700"></p><button id="limbtn">기준시각 변경</button></div><div class="row" style="margin-bottom:14px"><p id="dsum" class="num" style="font-size:20px"></p><button id="addrec" class="main">직접 출결 등록</button><button id="okall" hidden>임시 출결 모두 확인</button></div><div id="dlist" class="li"></div></section>
 </main>
 <dialog id="pad"><h2 id="padtitle"></h2><p id="padmsg" role="status"></p><div id="padin"><div id="disp" class="num"></div><div id="keys"></div></div><p id="who" hidden></p><div class="row"><button id="padno">취소</button><button id="padyes" class="main" hidden></button></div></dialog>
 <dialog id="enroll"><h2 id="etitle"></h2>
   <div id="cons" class="form" style="width:auto"><p>얼굴 사진은 저장하지 않고, 얼굴을 숫자로 바꾼 특징 정보만 이 태블릿에 저장합니다.</p><label class="ck"><input type="checkbox" id="eck"><span>학생에게 얼굴 정보의 수집 목적과 보관 기간, 거부할 권리를 알리고 별도 동의를 받았습니다. (만 14세 미만은 보호자 동의)</span></label><div class="row"><button id="ego" class="main" disabled>얼굴 등록 시작</button><button class="x">취소</button></div></div>
   <div id="cap" hidden><p id="emsg" role="status"></p><div class="v"><video id="ecam" playsinline muted autoplay></video></div><div id="dots"></div><div class="row"><button id="again">처음부터 다시</button><button class="x">닫기</button></div></div></dialog>
+<dialog id="edit"><h2 id="edt"></h2><p id="edsub" class="mute"></p>
+  <div id="pick"><div class="row" style="justify-content:space-between;margin:10px 0"><input id="pq" placeholder="학번 또는 이름 찾기" style="flex:1"><button id="pall">모두 선택</button></div><div id="plist"></div></div>
+  <div id="sts" role="radiogroup" aria-label="출결 상태"></div>
+  <label id="tl">출결 시각<input id="etime" type="time"></label><label id="wl">사유 (선택)<input id="why" maxlength="100" placeholder="예: 병원 진료, 대회 참가" autocomplete="off"></label><p id="edmsg" role="status"></p>
+  <div class="row"><button id="edsave" class="main" style="flex:1">저장</button><button class="x">닫기</button><button id="eddel" class="bad">기록 삭제</button></div></dialog>
+<dialog id="limit"><h2>출석 기준시각 변경</h2><p class="mute">고른 날짜 하루에만 적용됩니다. 요일별 기본값은 구글 시트의 ‘설정’에서 바꿉니다.</p>
+  <div class="form" style="width:auto;margin-top:14px"><label>날짜<input id="ldate" type="date"></label><p id="lbase" style="font-weight:600"></p><label>이 시각까지 출석<input id="ltime" type="time"></label><label>사유 (선택)<input id="lwhy" maxlength="100" placeholder="예: 단축수업, 학교 행사" autocomplete="off"></label><p id="limsg" role="status" style="color:var(--temp);min-height:1.5em"></p>
+  <div class="row"><button id="lsave" class="main" style="flex:1">저장</button><button id="lreset">기본값으로</button><button class="x">닫기</button></div></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab"></p><div class="row" style="margin-top:18px"><button id="ay" class="main"></button><button id="an">취소</button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
@@ -121,5 +130,5 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 function showErr(t) { const m = document.getElementById('lmsg'), s = document.getElementById('smsg'), x = '화면에 오류가 났습니다. 새로고침해 주세요. 계속되면 크롬을 업데이트해 주세요. (' + t + ')'; if (m) m.textContent = x; if (s) s.textContent = x; }
 addEventListener('error', e => { if (e.message) showErr(e.message); }); addEventListener('unhandledrejection', e => console.warn(e.reason));
 </script>
-<script src="face-api.js"></script><script src="config.js?v=3"></script><script src="app.js?v=3"></script>
+<script src="face-api.js"></script><script src="config.js?v=6"></script><script src="app.js?v=6"></script>
 </body></html>

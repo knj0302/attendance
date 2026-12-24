@@ -20,9 +20,10 @@ async function lockPut(s, k, v) { const iv = crypto.getRandomValues(new Uint8Arr
 async function lockGet(s, k) { const v = await box.get(s, k); return v ? JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: v.iv }, await secret(), v.data))) : null; }
 
 // ───────── 구글 시트 연결 (Apps Script 웹앱)
+const OUT = ['결석', '인정결석', '공결'];
 const conf = k => JSON.parse(localStorage.getItem('fa-' + k) || 'null'), keep = (k, v) => localStorage.setItem('fa-' + k, JSON.stringify(v));
-let link = conf('link'), cfg = { school: '얼굴인식 출결', lateAt: '09:00', strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
-const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.', weak: '구글 시트 ‘설정’의 선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '구글 시트를 읽지 못했습니다. ‘설정’, ‘학생명단’, ‘출결기록’ 시트 이름을 확인해 주세요.' };
+let link = conf('link'), cfg = { school: '얼굴인식 출결', late: {}, strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
+const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.', action: 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.', input: '상태와 시각을 확인해 주세요.', weak: '구글 시트 ‘설정’의 선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '구글 시트를 읽지 못했습니다. ‘설정’, ‘학생명단’, ‘출결기록’ 시트 이름을 확인해 주세요.' };
 async function call(action, body = {}, to = link) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
   try {
@@ -54,7 +55,9 @@ function recOf(no) {
   if (server[no]) return server[no];
   const q = queue.find(q => q.no === no && dayOf(new Date(q.at)) === today); return q && { time: timeOf(new Date(q.at)), sec: timeOf(new Date(q.at)) + ':' + two(new Date(q.at).getSeconds()), status: judge(timeOf(new Date(q.at))), pending: q.method === 'phone' };
 }
-const judge = t => t > cfg.lateAt ? '지각' : '출석';
+// 오늘의 출석 기준시각. 시트에서 8일치를 미리 받아 두어 인터넷이 끊겨도 쓴다.
+const lim = (d = today) => cfg.late?.[d] || { t: ['16:00', '17:00', '16:00', '16:00', '16:00', '17:00', '16:00'][new Date(d + 'T00:00').getDay()], base: '', note: '' };
+const judge = t => t > lim().t ? '지각' : '출석';
 async function record(no, method) {
   const old = recOf(no); if (old) return { old };
   const d = new Date(), it = { id: crypto.randomUUID(), no, method, at: d.getTime() };
@@ -70,33 +73,44 @@ let audio; addEventListener('pointerdown', () => { try { audio ??= new AudioCont
 function beep(...f) { if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
 function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
 function paint() {
-  $('school').textContent = cfg.school; const n = students.size, k = [...students.keys()].filter(no => { const r = recOf(no); return r && r.status !== '결석'; }).length;
+  $('school').textContent = cfg.school; const n = students.size, k = [...students.keys()].filter(no => { const r = recOf(no); return r && !OUT.includes(r.status); }).length;
   $('count').textContent = loaded ? `오늘 ${k} / ${n}명` : '';
   $('net').textContent = queue.length ? `시트로 보내는 중 ${queue.length}건` : online === false ? '시트 연결 끊김' : online ? '구글 시트 연결됨' : ''; $('net').className = online === false ? 'off' : 'mute';
   if (admin) draw(); wheel(); ready();
 }
-function tick() { const d = new Date(); $('clock').textContent = timeOf(d); $('date').textContent = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }); if (dayOf(d) !== today) { today = dayOf(d); server = {}; if (link) sync().catch(() => {}); paint(); } if (admin && Date.now() - touched > 300000 && !$('enroll').open) leave(); }
+function tick() { const d = new Date(); $('clock').textContent = timeOf(d); $('date').textContent = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }) + ` · ${lim().t}까지 출석`; if (dayOf(d) !== today) { today = dayOf(d); server = {}; if (link) sync().catch(() => {}); paint(); } if (admin && Date.now() - touched > 300000 && !$('enroll').open) leave(); }
 let touched = Date.now(); addEventListener('pointerdown', () => touched = Date.now(), true);
 
 // ───────── 출결 원통: 위에서 아래로 시간순. 아래로 쓸면 원통이 돌며 앞서 온 학생이 내려온다.
-const drum = $('drum'), BLANK = 5; let drumKey = '', spun = 0, turning = false;
+// 맨 위는 가장 먼저 온 학생, 맨 아래는 가장 최근 학생에서 멈춘다.
+const drum = $('drum'); let drumKey = '', spun = 0, rows = 0, pos = 0, gliding = 0;
+const rowH = () => parseFloat(getComputedStyle(drum).getPropertyValue('--r')) || 76, last = () => Math.max(0, (rows - 1) * rowH()), clamp = y => Math.max(0, Math.min(last(), y));
 function wheel() {
-  const l = [...students.values()].map(s => [s, recOf(s.no)]).filter(([, r]) => r?.time && r.status !== '결석').sort((a, b) => ((a[1].sec || a[1].time) + a[0].no).localeCompare((b[1].sec || b[1].time) + b[0].no)), key = JSON.stringify(l.map(([s, r]) => [s.no, s.name, r.time, r.status, r.pending]));
-  if (key === drumKey) return; const first = !drumKey; drumKey = key; $('none').hidden = l.length > 0;
-  const gap = '<div aria-hidden="true"><p></p></div>'.repeat(BLANK);
-  drum.innerHTML = gap + l.map(([s, r]) => `<div role="listitem"><p class="${r.pending ? 'temp' : r.status === '지각' ? 'late' : ''}"><span class="t">(${esc(r.time)})</span><span>${esc(s.name)}</span>${r.pending ? '<em>임시</em>' : r.status !== '출석' ? `<em>${esc(r.status)}</em>` : ''}</p></div>`).join('') + gap;
-  turn(); if (l.length) newest(first ? 'auto' : 'smooth');
+  const l = [...students.values()].map(s => [s, recOf(s.no)]).filter(([, r]) => r?.time && !OUT.includes(r.status)).sort((a, b) => ((a[1].sec || a[1].time) + a[0].no).localeCompare((b[1].sec || b[1].time) + b[0].no)), key = JSON.stringify(l.map(([s, r]) => [s.no, s.name, r.time, r.status, r.pending]));
+  if (key === drumKey) return; const first = !drumKey, more = l.length > rows; drumKey = key; rows = l.length; $('none').hidden = rows > 0;
+  drum.innerHTML = l.map(([s, r]) => `<div role="listitem" class="${r.pending ? 'temp' : r.status === '지각' ? 'late' : ''}"><span class="t">(${esc(r.time)})</span><span>${esc(s.name)}</span>${r.pending ? '<em>임시</em>' : r.status !== '출석' ? `<em>${esc(r.status)}</em>` : ''}</div>`).join('');
+  pos = clamp(pos); turn(); if (first) { pos = last(); turn(); } else if (more || !spun) glide(last(), 350);
 }
-function newest(how = 'smooth') { const e = drum.children[drum.children.length - 1 - BLANK]; if (e) drum.scrollTo({ top: e.offsetTop + e.offsetHeight / 2 - drum.clientHeight / 2, behavior: how }); }
-function turn() { // 줄마다 원통 표면의 각도를 계산해 기울인다 (줄 맞춤이 어긋나지 않게 안쪽 p만 움직인다)
-  turning = false; const H = drum.clientHeight, R = H * .5, mid = drum.scrollTop + H / 2, h = drum.children[0]?.offsetHeight || 1, n = drum.children.length;
-  const a = Math.max(0, Math.floor((mid - R * 1.7) / h)), b = Math.min(n - 1, Math.ceil((mid + R * 1.7) / h));
-  for (let i = a; i <= b; i++) { const y = i * h + h / 2 - mid, t = y / R, s = drum.children[i].firstElementChild.style; if (Math.abs(t) > 1.5) { s.visibility = 'hidden'; continue; } s.visibility = 'visible'; s.transform = `translateY(${Math.sin(t) * R - y}px) scale(${.72 + .28 * Math.cos(t)}) rotateX(${-t * 57.3}deg)`; s.opacity = Math.max(.12, Math.cos(t)); }
+function turn() { // 줄마다 원통 표면의 각도를 계산해 기울인다
+  const H = drum.clientHeight, R = H * .5, h = rowH(); if (!H) return;
+  for (let i = 0; i < drum.children.length; i++) {
+    const t = (i * h - pos) / R, s = drum.children[i].style; if (Math.abs(t) > 1.5) { s.visibility = 'hidden'; continue; }
+    s.visibility = 'visible'; s.transform = `translateY(${H / 2 - h / 2 + Math.sin(t) * R}px) scale(${.72 + .28 * Math.cos(t)}) rotateX(${-t * 57.3}deg)`; s.opacity = Math.max(.12, Math.cos(t));
+  }
 }
-drum.addEventListener('scroll', () => { if (!turning) { turning = true; requestAnimationFrame(turn); } }, { passive: true });
-for (const e of ['touchstart', 'touchmove', 'wheel', 'pointerdown', 'keydown']) drum.addEventListener(e, () => spun = Date.now(), { passive: true });
-setInterval(() => { if (spun && Date.now() - spun > 8000) { spun = 0; newest(); } }, 1000); // 손을 떼고 8초 뒤 가장 최근 학생으로
-new ResizeObserver(() => { turn(); if (drum.clientHeight) newest('auto'); }).observe(drum);
+function glide(to, tau) { // 처음엔 빠르고 끝으로 갈수록 느려지며 이름 한가운데서 멈춘다
+  cancelAnimationFrame(gliding); to = clamp(Math.round(to / rowH()) * rowH()); const from = pos, t0 = performance.now(); if (matchMedia('(prefers-reduced-motion:reduce)').matches) { pos = to; return turn(); }
+  const step = now => { const left = (to - from) * Math.exp(-Math.max(0, now - t0) / tau); if (Math.abs(left) < .6) { pos = to; return turn(); } pos = to - left; turn(); gliding = requestAnimationFrame(step); }; gliding = requestAnimationFrame(step);
+}
+const FAST = .75; // 손을 뗀 뒤 최고 속도(px/ms). 1초에 이름 10개쯤
+let grab = null;
+drum.onpointerdown = e => { cancelAnimationFrame(gliding); drum.setPointerCapture(e.pointerId); grab = { y: e.clientY, pos, v: 0, ly: e.clientY, lt: e.timeStamp }; spun = Date.now(); };
+drum.onpointermove = e => { if (!grab) return; const dt = e.timeStamp - grab.lt; if (dt > 0) { grab.v = grab.v * .6 + (grab.ly - e.clientY) / dt * .4; grab.ly = e.clientY; grab.lt = e.timeStamp; } pos = clamp(grab.pos + grab.y - e.clientY); turn(); spun = Date.now(); };
+drum.onpointerup = drum.onpointercancel = e => { if (!grab) return; const v = e.timeStamp - grab.lt > 90 ? 0 : Math.max(-FAST, Math.min(FAST, grab.v)); grab = null; spun = Date.now(); glide(pos + v * 1100, Math.abs(v) > .1 ? 1100 : 160); };
+drum.addEventListener('wheel', e => { e.preventDefault(); spun = Date.now(); glide(pos + Math.sign(e.deltaY) * rowH(), 160); }, { passive: false });
+drum.onkeydown = e => { const k = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (k) { e.preventDefault(); spun = Date.now(); glide(pos + k * rowH(), 160); } };
+setInterval(() => { if (spun && !grab && Date.now() - spun > 8000) { spun = 0; glide(last(), 350); } }, 1000); // 손을 떼고 8초 뒤 가장 최근 학생으로
+new ResizeObserver(turn).observe(drum);
 
 // ───────── 얼굴 인식
 let engine = false;
@@ -210,16 +224,52 @@ async function draw() {
     const q = $('q').value.trim(), l = [...students.values()].filter(s => !q || s.no.includes(q) || s.name.includes(q));
     $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
   } else {
-    const day = today, l = [...students.values()].map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
+    const q0 = lim(); $('dlim').textContent = `오늘 ${q0.t}까지 출석${q0.base && q0.base !== q0.t ? ` (기본 ${q0.base}${q0.note ? ' · ' + q0.note : ''})` : ''}`;
+    const day = today, l = [...students.values()].map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')}${['조퇴', '인정결석', '공결', '결석'].filter(c).map(k => ` · ${k} ${c(k)}`).join('')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
     const pics = new Map(await Promise.all(pend.map(async ([s]) => [s.no, await lockGet('photos', day + '_' + s.no).catch(() => null)]))); if (!admin || tab !== 'day') return;
-    l.sort((a, b) => (b[1]?.pending ? 1 : 0) - (a[1]?.pending ? 1 : 0));
-    $('dlist').innerHTML = l.map(([s, r]) => `<article>${pics.get(s.no) ? `<img src="${esc(pics.get(s.no))}" alt="임시 출결 때 찍힌 사진">` : ''}<div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${!r ? 'mute' : r.status === '출석' && !r.pending ? 'on' : 'off'}">${r ? `${esc(r.time)} ${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div>${r?.pending ? `<div style="display:grid;gap:6px"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : ''}</article>`).join('');
+    const ord = r => !r ? 2 : r.pending ? 0 : 1; l.sort((a, b) => ord(a[1]) - ord(b[1]) || (a[1]?.sec || '').localeCompare(b[1]?.sec || '')); // 임시 → 기록 있음 → 기록 없음
+    $('dlist').innerHTML = l.map(([s, r]) => `<article>${pics.get(s.no) ? `<img src="${esc(pics.get(s.no))}" alt="임시 출결 때 찍힌 사진">` : ''}<div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${!r ? 'mute' : r.status === '출석' && !r.pending ? 'on' : 'off'}">${r ? `${esc(r.time)} ${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div>${r?.pending ? `<div style="display:grid;gap:6px"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : r ? `<button data-e="${esc(s.no)}">정정</button>` : `<button data-a="${esc(s.no)}">등록</button>`}</article>`).join('');
   }
 }
 $('q').oninput = draw; $('reload').onclick = () => sync().then(() => toast('명단을 새로 불러왔습니다.'), e => toast(why(e)));
 async function confirmTemp(nos, yes) { try { if (queue.length) await sync(); const day = today; take(await call(yes ? 'approve' : 'reject', { pin, date: day, nos })); for (const n of nos) await box.del('photos', day + '_' + n); toast(yes ? '확인했습니다. 시트에도 반영했습니다.' : '기록을 취소했습니다.'); } catch (e) { toast(why(e)); } }
-$('dlist').onclick = async e => { const { y, n } = e.target.dataset; if (y) { e.target.disabled = true; await confirmTemp([y], true); draw(); } if (n && await ask('임시 출결을 취소할까요?', `${students.get(n).name} 학생의 오늘 기록이 시트에서 지워집니다.`, '기록 취소')) confirmTemp([n], false); };
+$('dlist').onclick = async e => { const { y, n, e: ed, a } = e.target.dataset; if (ed) openEdit(ed); if (a) openEdit(null, a); if (y) { e.target.disabled = true; await confirmTemp([y], true); draw(); } if (n && await ask('임시 출결을 취소할까요?', `${students.get(n).name} 학생의 오늘 기록이 시트에서 지워집니다.`, '기록 취소')) confirmTemp([n], false); };
 $('okall').onclick = async () => { const nos = [...students.keys()].filter(n => recOf(n)?.pending); if (await ask(`${nos.length}명을 모두 확인할까요?`, '사진을 보고 본인이 맞는지 확인한 뒤 눌러 주세요. 확인하면 사진은 지워집니다.', '모두 확인')) confirmTemp(nos, true); };
+// 정정·직접 등록: no가 있으면 그 학생 기록을 고치고, 없으면 기록 없는 학생을 골라 등록한다
+const ST = ['출석', '지각', '조퇴', '인정결석', '결석'], ed = { no: null, st: '', day: '', sel: new Set() };
+$('sts').innerHTML = ST.map(s => `<button role="radio" data-s="${s}">${s}</button>`).join('');
+function setSt(s) { ed.st = s; document.querySelectorAll('#sts button').forEach(b => b.setAttribute('aria-checked', b.dataset.s === s)); const off = OUT.includes(s); $('tl').hidden = off; $('edmsg').textContent = ''; }
+function openEdit(no, pre) {
+  const s = students.get(no), r = no && recOf(no); Object.assign(ed, { no, day: today, sel: new Set(pre ? [pre] : []) });
+  $('edt').textContent = no ? `${s.name} 출결 정정` : '직접 출결 등록'; $('edsub').textContent = no ? `${s.no} · 지금 기록: ${r.time} ${r.status}` : '오늘 기록이 없는 학생만 나옵니다. 여러 명을 함께 고를 수 있습니다.';
+  $('pick').hidden = !!no; $('eddel').hidden = !no; $('pq').value = $('why').value = ''; $('etime').value = r?.time || timeOf(); setSt(r?.status || judge(timeOf())); $('edmsg').dataset.ok = ''; $('edsave').textContent = '저장'; if (!no) picks(); $('edit').showModal();
+}
+const noRec = () => [...students.values()].filter(s => !recOf(s.no)), hitQ = s => { const q = $('pq').value.trim(); return !q || s.no.includes(q) || s.name.includes(q); };
+function picks() { $('plist').innerHTML = noRec().filter(hitQ).map(s => `<label><input type="checkbox" value="${esc(s.no)}"${ed.sel.has(s.no) ? ' checked' : ''}><span>${esc(s.name)}<br><span class="mute" style="font-size:14px">${esc(s.no)}</span></span></label>`).join('') || '<p class="mute">해당하는 학생이 없습니다.</p>'; $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; }
+$('pq').oninput = picks; $('plist').onchange = e => { e.target.checked ? ed.sel.add(e.target.value) : ed.sel.delete(e.target.value); $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; };
+$('pall').onclick = () => { const l = noRec().filter(hitQ), all = l.every(s => ed.sel.has(s.no)); l.forEach(s => all ? ed.sel.delete(s.no) : ed.sel.add(s.no)); picks(); };
+$('sts').onclick = e => e.target.dataset.s && setSt(e.target.dataset.s);
+async function change(action, body, done) {
+  const btns = [$('edsave'), $('eddel')]; btns.forEach(b => b.disabled = true); $('edmsg').textContent = '구글 시트에 저장하고 있습니다.';
+  try { if (queue.length) await sync(); const j = await call(action, { pin, date: ed.day, ...body }); take(j); for (const n of body.nos) await box.del('photos', ed.day + '_' + n); $('edit').close(); toast(done); }
+  catch (e) { $('edmsg').textContent = why(e); } btns.forEach(b => b.disabled = false);
+}
+$('edsave').onclick = () => {
+  const nos = ed.no ? [ed.no] : [...ed.sel], t = $('tl').hidden ? '' : $('etime').value;
+  if (!nos.length) return $('edmsg').textContent = '학생을 골라 주세요.'; if (!$('tl').hidden && !t) return $('edmsg').textContent = '출결 시각을 넣어 주세요.';
+  if (ed.st === '출석' && t > lim().t) { if ($('edmsg').dataset.ok !== t) { $('edmsg').dataset.ok = t; return $('edmsg').textContent = `${lim().t}이 지난 시각입니다. 그래도 출석으로 저장하려면 한 번 더 눌러 주세요.`; } }
+  $('edmsg').dataset.ok = ''; change('edit', { nos, status: ed.st, time: t, why: $('why').value }, `${nos.length > 1 ? nos.length + '명을' : students.get(nos[0]).name + ' 학생을'} ${ed.st}(으)로 저장했습니다.`);
+};
+$('eddel').onclick = async () => { const no = ed.no; if (await ask('출결 기록을 삭제할까요?', `${students.get(no).name} 학생의 오늘 기록이 시트에서 지워지고 ‘기록 없음’이 됩니다. 다시 얼굴을 인식하면 그 시각으로 새로 기록됩니다.`, '삭제')) change('remove', { nos: [no] }, '기록을 삭제했습니다.'); };
+// 날짜별 출석 기준시각
+function showBase() { const d = $('ldate').value, x = cfg.late?.[d]; $('lbase').textContent = !d ? '' : x ? `기본 ${x.base}${x.t !== x.base ? `, 지금은 ${x.t}로 바뀌어 있음` : ''}` : '이 날짜는 저장하면 그 시각이 적용됩니다.'; if (x) { $('ltime').value = x.t; $('lwhy').value = x.note; } }
+$('limbtn').onclick = () => { $('ldate').value = today; $('ldate').min = today; $('lwhy').value = $('limsg').textContent = ''; showBase(); $('limit').showModal(); }; $('ldate').onchange = showBase;
+async function saveLimit(time) {
+  const d = $('ldate').value; if (!d) return $('limsg').textContent = '날짜를 골라 주세요.'; const b = [$('lsave'), $('lreset')]; b.forEach(x => x.disabled = true); $('limsg').textContent = '구글 시트에 저장하고 있습니다.';
+  try { if (queue.length) await sync(); take(await call('limit', { pin, date: d, time, why: $('lwhy').value })); tick(); $('limit').close(); toast(time ? `${d} 기준시각을 ${time}로 바꿨습니다.` : `${d} 기준시각을 요일 기본값으로 되돌렸습니다.`); } catch (e) { $('limsg').textContent = why(e); } b.forEach(x => x.disabled = false);
+}
+$('lsave').onclick = () => $('ltime').value ? saveLimit($('ltime').value) : $('limsg').textContent = '시각을 넣어 주세요.'; $('lreset').onclick = () => saveLimit('');
+$('addrec').onclick = () => openEdit(null);
 const mark = (no, on) => call('face', { pin, no, on }).catch(e => toast('얼굴은 태블릿에 반영했지만 시트의 ‘얼굴등록일’은 바꾸지 못했습니다.'));
 $('flist').onclick = async e => { const { f, d } = e.target.dataset; if (f) openEnroll(f); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await box.del('faces', d); faces.delete(d); draw(); mark(d, false); } };
 $('wipe').onclick = async () => { if (!await ask('얼굴 정보를 모두 삭제할까요?', `이 태블릿에 저장된 ${faces.size}명의 얼굴 정보와 임시 출결 사진이 지워지며 되돌릴 수 없습니다.`, '모두 삭제')) return; await box.clear('faces'); await box.clear('photos'); faces.clear(); draw(); toast('모두 삭제했습니다.'); mark('*', false); };
