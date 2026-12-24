@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.24v1'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.24v2'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -24,7 +24,7 @@ async function lockGet(s, k) { const v = await box.get(s, k); return v ? JSON.pa
 const OUT = ['결석', '인정결석', '공결'];
 const conf = k => JSON.parse(localStorage.getItem('fa-' + k) || 'null'), keep = (k, v) => localStorage.setItem('fa-' + k, JSON.stringify(v));
 let link = conf('link'), cfg = { school: '얼굴인식 출결', late: {}, strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
-const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.', action: 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.', input: '입력한 내용을 확인해 주세요.', dupno: '다른 학생이 쓰고 있는 학번입니다.', dupphone: '다른 학생이 쓰고 있는 핸드폰 번호입니다.', gone: '시트의 명단에서 이 학생을 찾지 못했습니다. ‘명단 새로 불러오기’를 눌러 주세요.', weak: '구글 시트 ‘설정’의 선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '구글 시트를 읽지 못했습니다. ‘설정’, ‘학생명단’, ‘출결기록’ 시트 이름을 확인해 주세요.' };
+const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.', action: 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.', input: '입력한 내용을 확인해 주세요.', dupno: '다른 학생이 쓰고 있는 학번입니다.', dupphone: '다른 학생이 쓰고 있는 핸드폰 번호입니다.', gone: '시트의 명단에서 이 학생을 찾지 못했습니다. ‘명단 새로 불러오기’를 눌러 주세요.', vault: '다른 태블릿에서 보관 암호를 새로 정했습니다. ‘구글 시트 보관’을 다시 눌러 새 암호를 넣어 주세요.', weak: '구글 시트 ‘설정’의 선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '구글 시트를 읽지 못했습니다. ‘설정’, ‘학생명단’, ‘출결기록’ 시트 이름을 확인해 주세요.' };
 async function call(action, body = {}, to = link) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
   try {
@@ -217,7 +217,7 @@ $('byphone').onclick = () => loaded ? openPad('phone') : toast('아직 학생 �
 
 // ───────── 선생님 메뉴
 let tab = 'face';
-function enter() { admin = true; hold++; $('kiosk').hidden = true; $('admin').hidden = false; go('face'); sync().catch(() => {}); }
+function enter() { admin = true; hold++; $('kiosk').hidden = true; $('admin').hidden = false; go('face'); vinfo(); sync().catch(() => {}).then(() => vaultSync()); }
 function leave() { if (!admin) return; admin = false; pin = ''; hold = Math.max(0, hold - 1); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('admin').hidden = true; $('kiosk').hidden = false; $('cam').play().catch(() => {}); ready(); if (running) idle(); }
 $('back').onclick = leave; function go(t) { tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.t === t); $('p-' + b.dataset.t).hidden = b.dataset.t !== t; }); draw(); } $('tabs').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
 async function draw() {
@@ -280,14 +280,57 @@ $('stuf').onsubmit = async e => {
   $('stsave').disabled = true; $('stmsg').textContent = '구글 시트에 저장하고 있습니다.';
   try {
     if (queue.length) await sync(); const face = hasFace(no) ? faces.get(no) : null, j = await call('student', { pin, no, to }), now = j.students.find(s => s.no === to.no);
-    if (face) { const v = { ...face, name: now?.name ?? to.name }; await lockPut('faces', to.no, v); faces.set(to.no, v); }
-    if (to.no !== no) { await box.del('faces', no); faces.delete(no); const k = today + '_', pic = await box.get('photos', k + no); if (pic) { await box.put('photos', k + to.no, pic); await box.del('photos', k + no); } }
-    take(j); $('stu').close(); toast(`${to.name} 학생 정보를 저장했습니다.`);
+    if (face) { const v = { ...face, name: now?.name ?? to.name, at: Date.now() }; await lockPut('faces', to.no, v); faces.set(to.no, v); }
+    if (to.no !== no) { await dropFace(no); const k = today + '_', pic = await box.get('photos', k + no); if (pic) { await box.put('photos', k + to.no, pic); await box.del('photos', k + no); } }
+    take(j); $('stu').close(); toast(`${to.name} 학생 정보를 저장했습니다.`); vaultSync();
   } catch (x) { console.warn(x); $('stmsg').textContent = why(x); } $('stsave').disabled = false;
 };
 const mark = (no, on) => call('face', { pin, no, on }).catch(e => toast('얼굴은 태블릿에 반영했지만 시트의 ‘얼굴등록일’은 바꾸지 못했습니다.'));
-$('flist').onclick = async e => { const { f, d, i } = e.target.dataset; if (i) openStu(i); if (f) openEnroll(f); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await box.del('faces', d); faces.delete(d); draw(); mark(d, false); } };
-$('wipe').onclick = async () => { if (!await ask('얼굴 정보를 모두 삭제할까요?', `이 태블릿에 저장된 ${faces.size}명의 얼굴 정보와 임시 출결 사진이 지워지며 되돌릴 수 없습니다.`, '모두 삭제')) return; await box.clear('faces'); await box.clear('photos'); faces.clear(); draw(); toast('모두 삭제했습니다.'); mark('*', false); };
+$('flist').onclick = async e => { const { f, d, i } = e.target.dataset; if (i) openStu(i); if (f) openEnroll(f); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await dropFace(d); draw(); mark(d, false); vaultSync(); } };
+$('wipe').onclick = async () => { if (!await ask('얼굴 정보를 모두 삭제할까요?', `${faces.size}명의 얼굴 정보와 임시 출결 사진을 이 태블릿${vkey ? '과 구글 시트 보관함' : ''}에서 지웁니다. 되돌릴 수 없습니다.`, '모두 삭제')) return; for (const n of [...faces.keys()]) await dropFace(n); await box.clear('faces'); await box.clear('photos'); draw(); vaultSync(); toast('모두 삭제했습니다.'); mark('*', false); };
+
+// ───────── 얼굴 정보 구글 시트 보관: 보관 암호로 만든 열쇠로 태블릿 안에서 잠근 뒤 올린다. 암호와 열쇠는 밖으로 나가지 않는다.
+let vkey = null, vbusy = null, vagain = false;
+const b64 = u => { let s = ''; new Uint8Array(u).forEach(c => s += String.fromCharCode(c)); return btoa(s); }, un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), enc = s => new TextEncoder().encode(s);
+async function vaultKey(pass, salt) { const k = await crypto.subtle.importKey('raw', enc(pass.normalize('NFC')), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: un64(salt), iterations: 600000 }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }
+// 학번을 함께 묶어 잠그므로 시트에서 다른 학생 줄로 바꿔 넣으면 열리지 않는다
+async function seal(key, no, v) { const iv = crypto.getRandomValues(new Uint8Array(12)); return b64(iv) + '.' + b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc(no) }, key, enc(JSON.stringify(v)))); }
+async function unseal(key, no, t) { const [iv, d] = t.split('.'); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(iv), additionalData: enc(no) }, key, un64(d)))); }
+const faceAt = f => f ? f.at || Date.parse(f.consentAt) || 1 : 0;
+async function dropFace(no) { if (faces.has(no) && vkey) keep('dead', { ...conf('dead'), [no]: Date.now() }); await box.del('faces', no); faces.delete(no); }
+function vinfo(m) { $('vinfo').textContent = m || (vkey ? '얼굴 정보는 암호화되어 이 태블릿과 구글 시트에 보관됩니다.' : '얼굴 정보는 암호화되어 이 태블릿에만 저장됩니다.'); $('cwhere').textContent = vkey ? '암호화해서 이 태블릿과 구글 시트에' : '이 태블릿에'; }
+function vaultSync() { if (!vkey || !pin) return Promise.resolve(); if (vbusy) { vagain = true; return vbusy; } return vbusy = vaultRun().finally(() => { vbusy = null; if (vagain) { vagain = false; vaultSync(); } }); }
+async function vaultRun() { // 학생마다 더 나중에 바뀐 쪽을 따른다. 삭제도 전달한다.
+  const p = pin; let bad = 0, got = 0;
+  try {
+    const r = await call('vaultGet', { pin: p }), salt = conf('salt'); if (r.meta?.salt !== salt) { vkey = null; await box.del('keys', 'vault'); localStorage.removeItem('fa-salt'); vinfo(); toast(REASON.vault); return; }
+    const far = new Map(r.rows.map(x => [x.no, x.at])), dead = conf('dead') || {};
+    for (const x of r.rows) { if (x.at <= Math.max(faceAt(faces.get(x.no)), dead[x.no] || 0)) continue; if (!x.data) { await box.del('faces', x.no); faces.delete(x.no); continue; } try { const f = await unseal(vkey, x.no, x.data); f.at = x.at; await lockPut('faces', x.no, f); faces.set(x.no, f); got++; } catch { bad++; } }
+    const up = []; for (const [no, f] of faces) if (faceAt(f) > (far.get(no) || 0)) up.push({ no, at: faceAt(f), data: await seal(vkey, no, f) });
+    for (const no in dead) if (!faces.has(no) && dead[no] > (far.get(no) || 0) && far.has(no)) up.push({ no, at: dead[no], data: '' });
+    for (let i = 0; i < up.length; i += 20) await call('vaultPut', { pin: p, salt, items: up.slice(i, i + 20) });
+    const left = conf('dead') || {}; for (const no in dead) if (left[no] === dead[no]) delete left[no]; keep('dead', left);
+    vinfo(); if (got) toast(`구글 시트에서 얼굴 정보 ${got}명을 가져왔습니다.`); if (bad) toast(`얼굴 정보 ${bad}건은 열 수 없었습니다. 해당 학생은 다시 등록해 주세요.`); if (admin) draw();
+  } catch (e) { console.warn(e); vinfo('구글 시트 보관함과 맞추지 못했습니다. 선생님 메뉴에 다시 들어오면 이어서 합니다.'); }
+}
+let vmeta = null, vnew = true;
+function vmode(isNew, m = '') {
+  vnew = isNew; $('vl2').hidden = $('vlc').hidden = !isNew; $('vreset').hidden = isNew || !vmeta; $('vok').textContent = isNew ? '보관 시작' : '보관함 열기'; $('vmsg').textContent = m; $('vp1').value = $('vp2').value = ''; $('vck').checked = false;
+  $('vtext').textContent = isNew ? '암호화한 얼굴 정보를 구글 시트에 함께 보관합니다. 태블릿을 바꾸거나 여러 대를 쓸 때 이 암호로 불러옵니다. 암호는 어디에도 저장되지 않으니 따로 적어 두세요. 구글 시트에는 적지 마세요.' : '이미 보관된 얼굴 정보가 있습니다. 처음에 정한 보관 암호를 넣으면 이 태블릿으로 불러옵니다.';
+}
+$('vbtn').onclick = async () => { $('vbtn').disabled = true; try { const r = await call('vaultGet', { pin }); vmeta = r.meta; if (vkey && vmeta?.salt === conf('salt')) { await vaultSync(); toast(`보관 중입니다. 이 태블릿의 얼굴 ${faces.size}명을 구글 시트와 맞췄습니다.`); } else { vmode(!vmeta); $('vault').showModal(); } } catch (e) { toast(why(e)); } $('vbtn').disabled = false; };
+$('vreset').onclick = async () => { if (await ask('보관 암호를 새로 정할까요?', `지금 보관함은 비워지고, 이 태블릿에 있는 ${faces.size}명의 얼굴만 새 암호로 다시 보관합니다. 다른 태블릿에만 있던 얼굴은 다시 등록해야 할 수 있습니다.`, '새로 정하기')) vmode(true); };
+$('vform').onsubmit = async e => {
+  e.preventDefault(); const p = $('vp1').value.trim(), say = m => $('vmsg').textContent = m;
+  if (vnew) { if (p.length < 10 || /^\d+$/.test(p) || new Set(p).size < 5) return say('10자 이상으로, 숫자만으로는 만들 수 없습니다. 예: 단어 서너 개를 이어 쓰기'); if (p !== $('vp2').value.trim()) return say('두 암호가 다릅니다.'); if (!$('vck').checked) return say('학생 동의를 확인하고 체크해 주세요.'); } else if (!p) return say('보관 암호를 넣어 주세요.');
+  $('vok').disabled = true; say('열쇠를 만들고 있습니다. 몇 초 걸립니다.');
+  try {
+    let salt, key;
+    if (vnew) { salt = b64(crypto.getRandomValues(new Uint8Array(16))); key = await vaultKey(p, salt); await call('vaultPut', { pin, salt, reset: !!vmeta, meta: { salt, check: await seal(key, '_설정', 'ok') } }); keep('dead', {}); }
+    else { salt = vmeta.salt; key = await vaultKey(p, salt); try { await unseal(key, '_설정', vmeta.check); } catch { $('vok').disabled = false; return say('보관 암호가 다릅니다.'); } }
+    await box.put('keys', 'vault', key); keep('salt', salt); vkey = key; $('vault').close(); vinfo(); await vaultSync(); toast(`구글 시트 보관을 켰습니다. 얼굴 ${faces.size}명`);
+  } catch (x) { console.warn(x); say(why(x)); } $('vok').disabled = false; $('vp1').value = $('vp2').value = '';
+};
 
 // 얼굴 등록
 const POSE = ['정면을 봐 주세요', '고개를 왼쪽으로 조금만 돌려 주세요', '고개를 오른쪽으로 조금만 돌려 주세요', '고개를 조금만 들어 주세요', '정면을 보고 살짝 웃어 주세요']; let en = null;
@@ -307,8 +350,8 @@ async function capture() {
   }
   if (!live()) return; const twin = rank(got[0], me.no)[0];
   if (twin && twin[1] < .42 && !await ask('이미 등록된 학생과 비슷합니다', `${students.get(twin[0]).name} 학생의 얼굴과 아주 비슷합니다. 같은 사람을 두 번 등록하는 것은 아닌지 확인해 주세요.`, '그래도 등록')) { if (live()) { tell('등록하지 않았습니다.'); $('again').hidden = false; } return; } if (!live()) return;
-  const v = { name: students.get(me.no).name, d: got.map(d => Array.from(d, x => +x.toFixed(5))), consentAt: new Date().toISOString() };
-  try { await lockPut('faces', me.no, v); faces.set(me.no, v); tell('등록했습니다. 이제 얼굴로 출결할 수 있습니다.'); speak('등록되었습니다.'); mark(me.no, true); } catch (e) { console.warn(e); tell('얼굴 정보를 저장하지 못했습니다. 시크릿 모드가 아닌지, 저장 공간이 남았는지 확인해 주세요.'); }
+  const v = { name: students.get(me.no).name, d: got.map(d => Array.from(d, x => +x.toFixed(5))), consentAt: new Date().toISOString(), at: Date.now() };
+  try { await lockPut('faces', me.no, v); faces.set(me.no, v); tell('등록했습니다. 이제 얼굴로 출결할 수 있습니다.'); speak('등록되었습니다.'); mark(me.no, true); vaultSync(); } catch (e) { console.warn(e); tell('얼굴 정보를 저장하지 못했습니다. 시크릿 모드가 아닌지, 저장 공간이 남았는지 확인해 주세요.'); }
   $('again').hidden = false; draw();
 }
 
@@ -330,6 +373,7 @@ tick(); setInterval(tick, 1000);
   loadEngine().catch(e => { console.error(e); engineErr = '얼굴 인식 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'; }).then(async () => { paint(); try { if (engine && loaded && !running && (await navigator.permissions.query({ name: 'camera' })).state === 'granted') begin(); } catch {} });
   try {
     for (const k of await box.keys('faces')) { const v = await lockGet('faces', k).catch(() => null); if (v) faces.set(k, v); }
+    vkey = await box.get('keys', 'vault') || null; vinfo();
     for (const k of await box.keys('queue')) queue.push(await box.get('queue', k)); queue.sort((a, b) => a.at - b.at);
     const old = dayOf(new Date(Date.now() - 7 * 864e5)); for (const k of await box.keys('photos')) if (k.slice(0, 10) < old) box.del('photos', k);
   } catch (e) { console.warn(e); toast('이 브라우저에는 얼굴 정보를 저장할 수 없습니다. 시크릿 모드가 아닌지 확인해 주세요.'); }
