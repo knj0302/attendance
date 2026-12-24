@@ -100,7 +100,7 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
     <div id="wheel"><div id="drum" tabindex="0" role="list" aria-label="오늘 출결한 학생"></div><p id="none">아직 출결한 학생이 없습니다</p></div>
     <div id="acts"><button id="byphone">핸드폰 번호 출결</button><button id="teacher">선생님 메뉴</button></div></section>
   <div id="start"><img src="icon-512.png" alt=""><p id="smsg">불러오는 중입니다.</p>
-    <form id="link" class="form" hidden><label>웹앱 주소<input id="lurl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></label><label>연결 코드<input id="lkey" autocomplete="off"></label><button class="main">구글 시트에 연결</button></form>
+    <form id="link" class="form" hidden><label>선생님 PIN<input id="lpin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" style="font-size:30px;text-align:center;letter-spacing:.3em"></label><button id="lgo" class="main" style="font-size:22px;min-height:60px">로그인</button></form>
     <button id="go" class="main" hidden>출결 시작</button></div>
 </main>
 <main id="admin" hidden>
@@ -116,5 +116,5 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
   <div id="cap" hidden><p id="emsg" role="status"></p><div class="v"><video id="ecam" playsinline muted autoplay></video></div><div id="dots"></div><div class="row"><button id="again">처음부터 다시</button><button class="x">닫기</button></div></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab"></p><div class="row" style="margin-top:18px"><button id="ay" class="main"></button><button id="an">취소</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="face-api.js"></script><script src="app.js"></script>
+<script src="face-api.js"></script><script src="config.js"></script><script src="app.js"></script>
 </body></html>

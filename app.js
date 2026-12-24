@@ -22,15 +22,15 @@ async function lockGet(s, k) { const v = await box.get(s, k); return v ? JSON.pa
 // ───────── 구글 시트 연결 (Apps Script 웹앱)
 const conf = k => JSON.parse(localStorage.getItem('fa-' + k) || 'null'), keep = (k, v) => localStorage.setItem('fa-' + k, JSON.stringify(v));
 let link = conf('link'), cfg = { school: '얼굴인식 출결', lateAt: '09:00', strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
-const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.' };
-async function call(action, body = {}) {
+const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.', weak: '구글 시트 ‘설정’의 선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '구글 시트를 읽지 못했습니다. ‘설정’, ‘학생명단’, ‘출결기록’ 시트 이름을 확인해 주세요.' };
+async function call(action, body = {}, to = link) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
   try {
-    const r = await fetch(link.url, { method: 'POST', body: JSON.stringify({ action, key: link.key, ...body }), signal: c.signal }), j = await r.json();
+    const r = await fetch(to.url, { method: 'POST', body: JSON.stringify({ action, key: to.key, ...body }), signal: c.signal }), j = await r.json();
     if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j;
   } finally { clearTimeout(t); }
 }
-const why = e => REASON[e?.code] || '구글 시트에 연결하지 못했습니다. 인터넷과 웹앱 주소를 확인해 주세요.';
+const why = e => REASON[e?.code] || '구글 시트에 접속하지 못했습니다. 인터넷 연결과, Apps Script 배포의 액세스 권한이 ‘모든 사용자’인지 확인해 주세요.';
 function take(j) {
   cfg = j.config; students = new Map(j.students.map(s => [s.no, s])); if (j.date === today) server = j.records;
   keep('cache', { config: cfg, students: j.students, date: j.date, records: j.records }); online = loaded = true; paint();
@@ -43,10 +43,11 @@ async function doSync() {
     for (const it of send) await box.del('queue', it.id);
     queue = queue.filter(q => !send.includes(q)); if (j.unknown?.length) toast(`명단에 없는 학번이라 기록하지 못했습니다: ${j.unknown.join(', ')}`);
     take(j); if (queue.length) again = true;
-  } catch (e) { online = false; paint(); throw e; }
+  } catch (e) { online = false; if (e.code === 'key') logout(); paint(); throw e; }
 }
 setInterval(() => { if (link && !document.hidden) sync().catch(() => {}); }, 60000);
 addEventListener('online', () => link && sync().catch(() => {}));
+addEventListener('hashchange', () => /^#c=/.test(location.hash) && location.reload());
 
 // 오늘 기록 = 시트에 있는 것 + 아직 보내는 중인 것
 function recOf(no) {
@@ -247,8 +248,15 @@ async function capture() {
 }
 
 // ───────── 시작
-async function connect(l) { link = l; $('smsg').textContent = '구글 시트에 연결하는 중입니다.'; await sync(); keep('link', l); }
-$('link').onsubmit = async e => { e.preventDefault(); const l = { url: $('lurl').value.trim(), key: $('lkey').value.trim() }; if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(l.url)) return $('smsg').textContent = '웹앱 주소는 https://script.google.com 으로 시작하고 /exec 로 끝나야 합니다.'; try { await connect(l); } catch (x) { link = null; $('smsg').textContent = why(x); } };
+// PIN이 맞으면 연결 코드를 받아 이 태블릿에 저장한다. 한 번 로그인하면 다시 묻지 않는다.
+function logout() { link = null; loaded = running = false; localStorage.removeItem('fa-link'); $('smsg').textContent = '연결 코드가 바뀌었습니다. 선생님 PIN으로 다시 로그인해 주세요.'; }
+$('link').onsubmit = async e => {
+  e.preventDefault(); const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return $('smsg').textContent = 'PIN은 숫자 4~8자리입니다.';
+  $('lgo').disabled = true; $('smsg').textContent = '확인하는 중입니다.';
+  try { const j = await call('login', { pin: p }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); $('lpin').value = ''; }
+  catch (x) { link = null; $('smsg').textContent = x.code === 'key' ? 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.' : why(x); }
+  $('lgo').disabled = false;
+};
 tick(); setInterval(tick, 1000);
 (async () => {
   navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {});
@@ -260,6 +268,6 @@ tick(); setInterval(tick, 1000);
   } catch (e) { console.warn(e); toast('이 브라우저에는 얼굴 정보를 저장할 수 없습니다. 시크릿 모드가 아닌지 확인해 주세요.'); }
   const h = location.hash.match(/^#c=(.+)$/); if (h) { try { const [url, key] = JSON.parse(decodeURIComponent(escape(atob(h[1])))); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) throw 0; history.replaceState(null, '', location.pathname); if (!link || (link.url === url && link.key === key) || await ask('다른 구글 시트에 연결할까요?', '지금 연결된 시트 대신 새 시트에 출결을 기록합니다.', '새 시트에 연결')) { link = { url, key }; keep('link', link); } } catch { toast('연결 주소가 잘못되었습니다.'); } }
   const c = conf('cache'); if (link && c) { cfg = c.config; students = new Map(c.students.map(s => [s.no, s])); if (c.date === today) server = c.records; loaded = true; }
-  paint(); if (!link) { $('smsg').textContent = '구글 시트와 연결해 주세요. 시트의 [출결관리] → [태블릿 연결 주소]에 있습니다.'; return; }
+  paint(); if (!link) { $('smsg').textContent = '선생님 PIN으로 로그인해 주세요.'; return; }
   try { await sync(); } catch (e) { if (!loaded) $('smsg').textContent = why(e); else if (e.code) toast(why(e)); }
 })();
