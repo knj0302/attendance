@@ -1,4 +1,5 @@
 'use strict';
+const VER = '26.12.24v1'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -73,7 +74,7 @@ let audio; addEventListener('pointerdown', () => { try { audio ??= new AudioCont
 function beep(...f) { if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
 function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
 function paint() {
-  $('school').textContent = cfg.school; const n = students.size, k = [...students.keys()].filter(no => { const r = recOf(no); return r && !OUT.includes(r.status); }).length;
+  $('school').innerHTML = `${esc(cfg.school)} <span class="ver">(${VER})</span>`; const n = students.size, k = [...students.keys()].filter(no => { const r = recOf(no); return r && !OUT.includes(r.status); }).length;
   $('count').textContent = loaded ? `오늘 ${k} / ${n}명` : '';
   $('net').textContent = queue.length ? `시트로 보내는 중 ${queue.length}건` : online === false ? '시트 연결 끊김' : online ? '구글 시트 연결됨' : ''; $('net').className = online === false ? 'off' : 'mute';
   if (admin) draw(); wheel(); ready();
@@ -322,6 +323,7 @@ $('link').onsubmit = async e => {
   try { const j = await call('login', { pin: p }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); $('lpin').value = ''; tell(''); }
   catch (x) { console.warn(x); link = null; tell(x.code === 'key' ? 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.' : why(x)); }
 };
+document.querySelectorAll('.vtext').forEach(x => x.textContent = `얼굴인식 출결 (${VER})`);
 tick(); setInterval(tick, 1000);
 (async () => {
   navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {});
