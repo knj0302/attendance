@@ -250,12 +250,13 @@ async function capture() {
 // ───────── 시작
 // PIN이 맞으면 연결 코드를 받아 이 태블릿에 저장한다. 한 번 로그인하면 다시 묻지 않는다.
 function logout() { link = null; loaded = running = false; localStorage.removeItem('fa-link'); $('smsg').textContent = '연결 코드가 바뀌었습니다. 선생님 PIN으로 다시 로그인해 주세요.'; }
+const tell = (m, busy) => { $('lmsg').textContent = m; $('lgo').disabled = !!busy; $('lgo').textContent = busy ? '확인 중…' : '로그인'; };
 $('link').onsubmit = async e => {
-  e.preventDefault(); const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return $('smsg').textContent = 'PIN은 숫자 4~8자리입니다.';
-  $('lgo').disabled = true; $('smsg').textContent = '확인하는 중입니다.';
-  try { const j = await call('login', { pin: p }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); $('lpin').value = ''; }
-  catch (x) { link = null; $('smsg').textContent = x.code === 'key' ? 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.' : why(x); }
-  $('lgo').disabled = false;
+  e.preventDefault(); $('lpin').blur(); // 화면 키보드를 내려 안내가 가려지지 않게 한다
+  const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return tell('PIN은 숫자 4~8자리입니다.');
+  tell('구글 시트에서 확인하고 있습니다.', true);
+  try { const j = await call('login', { pin: p }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); $('lpin').value = ''; tell(''); }
+  catch (x) { console.warn(x); link = null; tell(x.code === 'key' ? 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.' : why(x)); }
 };
 tick(); setInterval(tick, 1000);
 (async () => {
