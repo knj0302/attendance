@@ -23,7 +23,7 @@ async function lockGet(s, k) { const v = await box.get(s, k); return v ? JSON.pa
 const OUT = ['결석', '인정결석', '공결'];
 const conf = k => JSON.parse(localStorage.getItem('fa-' + k) || 'null'), keep = (k, v) => localStorage.setItem('fa-' + k, JSON.stringify(v));
 let link = conf('link'), cfg = { school: '얼굴인식 출결', late: {}, strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
-const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.', action: 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.', input: '상태와 시각을 확인해 주세요.', weak: '구글 시트 ‘설정’의 선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '구글 시트를 읽지 못했습니다. ‘설정’, ‘학생명단’, ‘출결기록’ 시트 이름을 확인해 주세요.' };
+const REASON = { key: '연결 코드가 다릅니다. 구글 시트의 ‘설정’에서 확인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '구글 시트에서 [출결관리] → [처음 설정]을 먼저 실행해 주세요.', action: 'Apps Script의 코드가 이전 버전입니다. 새 Code.gs를 붙여넣고 [배포 관리]에서 ‘새 버전’으로 배포해 주세요.', input: '입력한 내용을 확인해 주세요.', dupno: '다른 학생이 쓰고 있는 학번입니다.', dupphone: '다른 학생이 쓰고 있는 핸드폰 번호입니다.', gone: '시트의 명단에서 이 학생을 찾지 못했습니다. ‘명단 새로 불러오기’를 눌러 주세요.', weak: '구글 시트 ‘설정’의 선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '구글 시트를 읽지 못했습니다. ‘설정’, ‘학생명단’, ‘출결기록’ 시트 이름을 확인해 주세요.' };
 async function call(action, body = {}, to = link) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
   try {
@@ -222,7 +222,7 @@ $('back').onclick = leave; function go(t) { tab = t; document.querySelectorAll('
 async function draw() {
   if (tab === 'face') {
     const q = $('q').value.trim(), l = [...students.values()].filter(s => !q || s.no.includes(q) || s.name.includes(q));
-    $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
+    $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-i="${esc(s.no)}">정보 수정</button><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
   } else {
     const q0 = lim(); $('dlim').textContent = `오늘 ${q0.t}까지 출석${q0.base && q0.base !== q0.t ? ` (기본 ${q0.base}${q0.note ? ' · ' + q0.note : ''})` : ''}`;
     const day = today, l = [...students.values()].map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')}${['조퇴', '인정결석', '공결', '결석'].filter(c).map(k => ` · ${k} ${c(k)}`).join('')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
@@ -270,8 +270,22 @@ async function saveLimit(time) {
 }
 $('lsave').onclick = () => $('ltime').value ? saveLimit($('ltime').value) : $('limsg').textContent = '시각을 넣어 주세요.'; $('lreset').onclick = () => saveLimit('');
 $('addrec').onclick = () => openEdit(null);
+// 학생 정보 수정: 얼굴은 이름과 짝지어 저장되어 있으므로 태블릿 안의 얼굴 정보도 새 이름·학번으로 옮긴다
+let stuNo = null;
+function openStu(no) { const s = students.get(no); stuNo = no; $('sname').value = s.name; $('sno').value = s.no; $('scls').value = s.cls; $('sphone').value = s.phone.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1-$2-$3'); $('stmsg').textContent = ''; $('stu').showModal(); }
+$('stuf').onsubmit = async e => {
+  e.preventDefault(); const no = stuNo, to = { no: $('sno').value.trim(), name: $('sname').value.trim(), cls: $('scls').value.trim(), phone: $('sphone').value.replace(/\D/g, '') };
+  if (!to.name || !to.no) return $('stmsg').textContent = '이름과 학번을 넣어 주세요.'; if (to.phone && !/^010\d{8}$/.test(to.phone)) return $('stmsg').textContent = '핸드폰 번호는 010으로 시작하는 11자리여야 합니다.';
+  $('stsave').disabled = true; $('stmsg').textContent = '구글 시트에 저장하고 있습니다.';
+  try {
+    if (queue.length) await sync(); const face = hasFace(no) ? faces.get(no) : null, j = await call('student', { pin, no, to }), now = j.students.find(s => s.no === to.no);
+    if (face) { const v = { ...face, name: now?.name ?? to.name }; await lockPut('faces', to.no, v); faces.set(to.no, v); }
+    if (to.no !== no) { await box.del('faces', no); faces.delete(no); const k = today + '_', pic = await box.get('photos', k + no); if (pic) { await box.put('photos', k + to.no, pic); await box.del('photos', k + no); } }
+    take(j); $('stu').close(); toast(`${to.name} 학생 정보를 저장했습니다.`);
+  } catch (x) { console.warn(x); $('stmsg').textContent = why(x); } $('stsave').disabled = false;
+};
 const mark = (no, on) => call('face', { pin, no, on }).catch(e => toast('얼굴은 태블릿에 반영했지만 시트의 ‘얼굴등록일’은 바꾸지 못했습니다.'));
-$('flist').onclick = async e => { const { f, d } = e.target.dataset; if (f) openEnroll(f); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await box.del('faces', d); faces.delete(d); draw(); mark(d, false); } };
+$('flist').onclick = async e => { const { f, d, i } = e.target.dataset; if (i) openStu(i); if (f) openEnroll(f); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await box.del('faces', d); faces.delete(d); draw(); mark(d, false); } };
 $('wipe').onclick = async () => { if (!await ask('얼굴 정보를 모두 삭제할까요?', `이 태블릿에 저장된 ${faces.size}명의 얼굴 정보와 임시 출결 사진이 지워지며 되돌릴 수 없습니다.`, '모두 삭제')) return; await box.clear('faces'); await box.clear('photos'); faces.clear(); draw(); toast('모두 삭제했습니다.'); mark('*', false); };
 
 // 얼굴 등록

@@ -1,5 +1,5 @@
 // 화면 파일을 태블릿에 저장해 두어 인터넷이 잠깐 끊겨도 열리게 한다. 큰 파일은 저장본 우선, 나머지는 새 파일 우선.
-const BOX = 'face-att-6';
+const BOX = 'face-att-7';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== BOX).map(n => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {

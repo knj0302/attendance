@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<meta name="version" content="6"><title>얼굴인식 출결</title>
+<meta name="version" content="7"><title>얼굴인식 출결</title>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
 <style>
 :root{color-scheme:dark;--night:#07142b;--panel:#0c1f40;--sky:#39c6ff;--ok:#1fb56b;--late:#ff9d2e;--temp:#ffd43b;--bad:#f0474f;--line:#2a4370;--mute:#a9bbdc}
@@ -107,7 +107,7 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 <main id="admin" hidden>
   <header><h1>선생님 메뉴</h1><button id="back" class="main">인증 화면으로</button></header>
   <nav id="tabs" role="tablist"><button role="tab" data-t="face">얼굴 등록</button><button role="tab" data-t="day">오늘 출결</button></nav>
-  <section id="p-face"><p class="mute" style="margin-bottom:12px">학생 명단은 구글 시트의 ‘학생명단’에서 고칩니다. 얼굴 정보는 암호화되어 이 태블릿에만 저장됩니다.</p>
+  <section id="p-face"><p class="mute" style="margin-bottom:12px">학생을 추가하거나 뺄 때는 구글 시트의 ‘학생명단’에서 합니다. 얼굴 정보는 암호화되어 이 태블릿에만 저장됩니다.</p>
     <div class="row" style="margin-bottom:14px"><input id="q" placeholder="학번 또는 이름 찾기" style="width:min(280px,100%)"><button id="reload">명단 새로 불러오기</button><button id="wipe" class="bad">얼굴 정보 모두 삭제</button></div><div id="flist" class="li"></div></section>
   <section id="p-day" hidden><div class="row" style="margin-bottom:14px"><p id="dlim" class="num" style="font-size:20px;font-weight:700"></p><button id="limbtn">기준시각 변경</button></div><div class="row" style="margin-bottom:14px"><p id="dsum" class="num" style="font-size:20px"></p><button id="addrec" class="main">직접 출결 등록</button><button id="okall" hidden>임시 출결 모두 확인</button></div><div id="dlist" class="li"></div></section>
 </main>
@@ -123,6 +123,9 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 <dialog id="limit"><h2>출석 기준시각 변경</h2><p class="mute">고른 날짜 하루에만 적용됩니다. 요일별 기본값은 구글 시트의 ‘설정’에서 바꿉니다.</p>
   <div class="form" style="width:auto;margin-top:14px"><label>날짜<input id="ldate" type="date"></label><p id="lbase" style="font-weight:600"></p><label>이 시각까지 출석<input id="ltime" type="time"></label><label>사유 (선택)<input id="lwhy" maxlength="100" placeholder="예: 단축수업, 학교 행사" autocomplete="off"></label><p id="limsg" role="status" style="color:var(--temp);min-height:1.5em"></p>
   <div class="row"><button id="lsave" class="main" style="flex:1">저장</button><button id="lreset">기본값으로</button><button class="x">닫기</button></div></div></dialog>
+<dialog id="stu"><h2>학생 정보 수정</h2><p class="mute">등록한 얼굴은 그대로 쓰고, 지난 출결 기록의 이름도 함께 바뀝니다.</p>
+  <form id="stuf" class="form" style="width:auto;margin-top:14px"><label>이름<input id="sname" maxlength="30" autocomplete="off"></label><label>학번<input id="sno" maxlength="30" autocomplete="off"></label><label>반<input id="scls" maxlength="30" autocomplete="off"></label><label>핸드폰 번호<input id="sphone" inputmode="tel" placeholder="010-0000-0000" autocomplete="off"></label><p id="stmsg" role="status" style="color:var(--temp);min-height:1.5em"></p>
+  <div class="row"><button id="stsave" class="main" style="flex:1">저장</button><button type="button" class="x">닫기</button></div></form></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab"></p><div class="row" style="margin-top:18px"><button id="ay" class="main"></button><button id="an">취소</button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
@@ -130,5 +133,5 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 function showErr(t) { const m = document.getElementById('lmsg'), s = document.getElementById('smsg'), x = '화면에 오류가 났습니다. 새로고침해 주세요. 계속되면 크롬을 업데이트해 주세요. (' + t + ')'; if (m) m.textContent = x; if (s) s.textContent = x; }
 addEventListener('error', e => { if (e.message) showErr(e.message); }); addEventListener('unhandledrejection', e => console.warn(e.reason));
 </script>
-<script src="face-api.js"></script><script src="config.js?v=6"></script><script src="app.js?v=6"></script>
+<script src="face-api.js"></script><script src="config.js?v=7"></script><script src="app.js?v=7"></script>
 </body></html>
