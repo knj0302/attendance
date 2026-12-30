@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.24v4'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v5'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -26,7 +26,7 @@ const conf = k => JSON.parse(localStorage.getItem('fa-' + k) || 'null'), keep = 
 let link = conf('link'), cfg = { school: '얼굴인식 출결', late: {}, strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
 // 로그인 전 화면에도 나오는 안내라 내부 구조는 적지 않고 코드로만 남긴다 (A1 접속·배포 권한, A2 Code.gs 이전 버전, A3 시트 읽기 오류, A4 처음 설정 안 함)
 const OLDCODE = '출결DB 프로그램이 이전 버전입니다. 관리자에게 알려 주세요. (A2)';
-const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '출결DB의 처음 설정이 필요합니다. (A4)', action: OLDCODE, input: '입력한 내용을 확인해 주세요.', dupno: '다른 학생이 쓰고 있는 학번입니다.', dupphone: '다른 학생이 쓰고 있는 핸드폰 번호입니다.', gone: '명단에서 이 학생을 찾지 못했습니다. ‘명단 새로 불러오기’를 눌러 주세요.', vault: '다른 태블릿에서 보관 암호를 새로 정했습니다. ‘구글 시트 보관’을 다시 눌러 새 암호를 넣어 주세요.', weak: '선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '출결DB를 읽지 못했습니다. (A3)', file: '올릴 수 없는 파일입니다. PDF, 사진, 한글, 워드 파일을 10MB까지 올릴 수 있습니다.', many: '강의계획서는 10개까지 보관합니다. 쓰지 않는 파일을 먼저 삭제해 주세요.', drive: '드라이브 권한이 필요합니다. PC의 구글 시트에서 [출결관리] → [드라이브 권한 허용]을 한 번 눌러 주세요.', nofile: '파일을 찾지 못했습니다. ‘새로 불러오기’를 눌러 주세요.' };
+const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '출결DB의 처음 설정이 필요합니다. (A4)', action: OLDCODE, input: '입력한 내용을 확인해 주세요.', dupno: '다른 학생이 쓰고 있는 학번입니다.', dupphone: '다른 학생이 쓰고 있는 핸드폰 번호입니다.', gone: '명단에서 이 학생을 찾지 못했습니다. ‘명단 새로 불러오기’를 눌러 주세요.', vault: '다른 태블릿에서 보관 암호를 새로 정했습니다. ‘구글 시트 보관’을 다시 눌러 새 암호를 넣어 주세요.', weak: '선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '출결DB를 읽지 못했습니다. (A3)', file: '올릴 수 없는 파일입니다. PDF, 사진, 한글, 워드 파일을 10MB까지 올릴 수 있습니다.', many: '강의계획서는 10개까지 보관합니다. 쓰지 않는 파일을 먼저 삭제해 주세요.', drive: '드라이브 권한이 필요합니다. PC의 구글 시트에서 [출결관리] → [드라이브 권한 허용]을 한 번 눌러 주세요.', nofile: '파일을 찾지 못했습니다. ‘새로 불러오기’를 눌러 주세요.', newdev: '이 기기는 처음입니다. 공용 PIN도 함께 넣어 주세요.', guest: '공용 PIN으로는 선생님 등록만 할 수 있습니다. 본인 PIN을 넣어 주세요.', duppin: '이미 등록된 PIN입니다.', dupname: '이미 등록된 이름입니다. 구분할 수 있게 넣어 주세요.', nocourse: '강좌를 찾지 못했습니다. 목록을 새로 불러와 주세요.', owner: '이 강좌의 강사나 관리자만 고칠 수 있습니다.', holiday: '휴일이 들어 있습니다. ‘일정과 내용 만들기’를 다시 눌러 주세요.', hours: '날짜별 시간의 합이 하루 시수·총 시수와 맞지 않습니다. 일정을 다시 만들어 주세요.' };
 async function call(action, body = {}, to = link) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), /^file/.test(action) ? 180000 : 25000);
   try {
@@ -36,9 +36,16 @@ async function call(action, body = {}, to = link) {
 }
 const why = e => REASON[e?.code] || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요. (A1)';
 function take(j) {
-  cfg = j.config; students = new Map(j.students.map(s => [s.no, s])); if (j.date === today) server = j.records;
-  keep('cache', { config: cfg, students: j.students, date: j.date, records: j.records }); online = loaded = true; paint();
+  courses = j.courses || []; cfg = j.config; students = new Map(j.students.map(s => [s.no, s])); if (j.date === today) server = j.records;
+  keep('cache', { courses, config: cfg, students: j.students, date: j.date, records: j.records }); online = loaded = true; paint();
 }
+// ───────── 강좌: 학생의 수강 강좌로 자동 구분하고, 알 수 없을 때만 이 태블릿에 연결한 강좌를 쓴다
+const dev = conf('dev') || (() => { const id = 'T-' + crypto.randomUUID().slice(0, 8); keep('dev', id); return id; })();
+let courses = [], skipped = false;
+const cur = () => { const c = conf('course'); return c && c.date === today && courses.find(k => k.id === c.id && k.today) || null; };
+const cidOf = no => recOf(no)?.cid ?? students.get(no)?.cid ?? '';
+const loose = () => Object.values(server).filter(r => !r.cid && r.dev === dev).length + queue.filter(q => dayOf(new Date(q.at)) === today && !server[q.no] && !students.get(q.no)?.cid && !q.course).length;
+const members = () => { const l = [...students.values()], c = cur(); if (!courses.length) return l; const m = l.filter(s => c ? cidOf(s.no) === c.id || s.cid === c.id : s.cid || recOf(s.no)); return m.length ? m : l; };
 let syncing = null, again = false;
 function sync() { if (syncing) { again = true; return syncing; } return syncing = doSync().finally(() => { syncing = null; if (again) { again = false; sync().catch(() => {}); } }); }
 async function doSync() {
@@ -56,16 +63,16 @@ addEventListener('hashchange', () => /^#c=/.test(location.hash) && location.relo
 // 오늘 기록 = 시트에 있는 것 + 아직 보내는 중인 것
 function recOf(no) {
   if (server[no]) return server[no];
-  const q = queue.find(q => q.no === no && dayOf(new Date(q.at)) === today); return q && { time: timeOf(new Date(q.at)), sec: timeOf(new Date(q.at)) + ':' + two(new Date(q.at).getSeconds()), status: judge(timeOf(new Date(q.at))), pending: q.method === 'phone' };
+  const q = queue.find(q => q.no === no && dayOf(new Date(q.at)) === today); return q && { time: timeOf(new Date(q.at)), sec: timeOf(new Date(q.at)) + ':' + two(new Date(q.at).getSeconds()), status: judge(timeOf(new Date(q.at)), no), pending: q.method === 'phone', cid: students.get(no)?.cid || q.course || '' };
 }
 // 오늘의 출석 기준시각. 시트에서 8일치를 미리 받아 두어 인터넷이 끊겨도 쓴다.
 const lim = (d = today) => cfg.late?.[d] || { t: ['16:00', '17:00', '16:00', '16:00', '16:00', '17:00', '16:00'][new Date(d + 'T00:00').getDay()], base: '', note: '' };
-const judge = t => t > lim().t ? '지각' : '출석';
+const judge = (t, no) => t > (students.get(no)?.late || !students.get(no)?.cid && cur()?.late || lim().t) ? '지각' : '출석';
 async function record(no, method) {
   const old = recOf(no); if (old) return { old };
-  const d = new Date(), it = { id: crypto.randomUUID(), no, method, at: d.getTime() };
+  const d = new Date(), it = { id: crypto.randomUUID(), no, method, at: d.getTime(), dev, course: cur()?.id || '' };
   await box.put('queue', it.id, it); queue.push(it); paint(); sync().catch(() => {});
-  return { rec: { time: timeOf(d), status: judge(timeOf(d)), pending: method === 'phone' } };
+  return { rec: { time: timeOf(d), status: judge(timeOf(d), no), pending: method === 'phone' } };
 }
 
 // ───────── 화면 도구
@@ -76,20 +83,21 @@ let audio; addEventListener('pointerdown', () => { try { audio ??= new AudioCont
 function beep(...f) { if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
 function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
 function paint() {
-  $('school').innerHTML = `${esc(cfg.school)} <span class="ver">(${VER})</span>`; const n = students.size, k = [...students.keys()].filter(no => { const r = recOf(no); return r && !OUT.includes(r.status); }).length;
+  $('school').innerHTML = `${esc(cfg.school)} <span class="ver">(${VER})</span>`; const mb = members(), n = mb.length, k = mb.filter(s => { const r = recOf(s.no); return r && !OUT.includes(r.status); }).length, lo = loaded && courses.length ? loose() : 0;
+  $('cpin').hidden = !courses.length; $('cpin').innerHTML = cur() ? `${esc(cur().title)} <small>바꾸기</small>` : '강좌 PIN 입력'; $('cname2').textContent = !courses.length ? '' : cur() ? `강좌: ${cur().title}` : lo ? `강좌 미지정 ${lo}건` : '강좌는 학생에 맞춰 자동으로 구분합니다';
   $('count').textContent = loaded ? `오늘 ${k} / ${n}명` : '';
   $('net').textContent = queue.length ? `출결DB로 보내는 중 ${queue.length}건` : online === false ? '출결DB 연결 끊김' : online ? '출결DB 연결됨' : ''; $('net').className = online === false ? 'off' : 'mute';
   if (admin) draw(); wheel(); ready();
 }
 function tick() { const d = new Date(); $('clock').textContent = timeOf(d); $('date').textContent = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }) + ` · ${lim().t}까지 출석`; if (dayOf(d) !== today) { today = dayOf(d); server = {}; if (link) sync().catch(() => {}); paint(); } if (admin && Date.now() - touched > 300000 && !$('enroll').open) leave(); }
-let touched = Date.now(); addEventListener('pointerdown', () => touched = Date.now(), true);
+let touched = Date.now(); addEventListener('pointerdown', () => touched = Date.now(), true); addEventListener('input', () => touched = Date.now(), true);
 
 // ───────── 출결 원통: 위에서 아래로 시간순. 아래로 쓸면 원통이 돌며 앞서 온 학생이 내려온다.
 // 맨 위는 가장 먼저 온 학생, 맨 아래는 가장 최근 학생에서 멈춘다.
 const drum = $('drum'); let drumKey = '', spun = 0, rows = 0, pos = 0, gliding = 0;
 const rowH = () => parseFloat(getComputedStyle(drum).getPropertyValue('--r')) || 76, last = () => Math.max(0, (rows - 1) * rowH()), clamp = y => Math.max(0, Math.min(last(), y));
 function wheel() {
-  const l = [...students.values()].map(s => [s, recOf(s.no)]).filter(([, r]) => r?.time && !OUT.includes(r.status)).sort((a, b) => ((a[1].sec || a[1].time) + a[0].no).localeCompare((b[1].sec || b[1].time) + b[0].no)), key = JSON.stringify(l.map(([s, r]) => [s.no, s.name, r.time, r.status, r.pending]));
+  const l = [...students.values()].map(s => [s, recOf(s.no)]).filter(([s, r]) => !cur() || r?.cid === cur().id || r?.dev === dev || queue.some(q => q.no === s.no)).filter(([, r]) => r?.time && !OUT.includes(r.status)).sort((a, b) => ((a[1].sec || a[1].time) + a[0].no).localeCompare((b[1].sec || b[1].time) + b[0].no)), key = JSON.stringify(l.map(([s, r]) => [s.no, s.name, r.time, r.status, r.pending]));
   if (key === drumKey) return; const first = !drumKey, more = l.length > rows; drumKey = key; rows = l.length; $('none').hidden = rows > 0;
   drum.innerHTML = l.map(([s, r]) => `<div role="listitem" class="${r.pending ? 'temp' : r.status === '지각' ? 'late' : ''}"><span class="t">(${esc(r.time)})</span><span>${esc(s.name)}</span>${r.pending ? '<em>임시</em>' : r.status !== '출석' ? `<em>${esc(r.status)}</em>` : ''}</div>`).join('');
   if (!grab) pos = clamp(pos); turn(); if (first) { pos = last(); turn(); } else if (!grab && (more || !spun)) glide(last(), 350);
@@ -188,7 +196,7 @@ function ready() {
   $('link').hidden = !!link && loaded; const ok = link && loaded && engine; $('go').hidden = !ok; $('go2').hidden = !(link && loaded);
   if (engineErr) $('smsg').textContent = engineErr; else if (link && loaded) $('smsg').textContent = engine ? '버튼을 누르면 카메라가 켜지고 출결이 시작됩니다.' : '얼굴 인식 기능을 불러오는 중입니다. 처음 한 번은 시간이 걸립니다.';
 }
-async function begin() { $('go').disabled = true; const ok = await openCam(); $('go').disabled = false; if (!ok || running) return; running = true; awake(); ready(); idle(); loop(); }
+async function begin() { $('go').disabled = true; const ok = await openCam(); $('go').disabled = false; if (!ok || running) return; running = true; awake(); ready(); idle(); loop(); if (courses.length && !cur() && !skipped) openPad('course'); }
 // 크롬은 화면을 한 번 만져야만 전체 화면을 허락한다. 태블릿에서는 인증 화면을 처음 만질 때 주소창을 숨긴다. (홈 화면 앱으로 열면 처음부터 전체 화면)
 const asApp = () => ['fullscreen', 'standalone'].some(m => matchMedia(`(display-mode:${m})`).matches), wide = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); };
 addEventListener('click', () => { if (matchMedia('(pointer:coarse)').matches && !admin && !asApp()) wide(); });
@@ -200,8 +208,8 @@ $('go').onclick = () => { if (matchMedia('(pointer:coarse)').matches) wide(); be
 // ───────── 숫자판
 const pad = { mode: '', v: '', no: null, fail: 0, until: 0 };
 $('keys').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '전체삭제', 0, '지우기'].map(k => `<button data-k="${k}"${typeof k === 'string' ? ' style="font-size:18px"' : ''}>${k}</button>`).join('');
-function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = mode === 'phone' ? '핸드폰 번호로 임시 출결' : '선생님 PIN'; $('padmsg').textContent = mode === 'phone' ? '본인 번호의 010 다음 8자리를 눌러 주세요.' : 'PIN을 누르고 확인을 누르세요.'; $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
-$('pad').onclose = () => { hold = Math.max(0, hold - 1); pad.v = ''; };
+function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = { phone: '핸드폰 번호로 임시 출결', course: '강좌 연결 - 선생님 PIN', pin: '선생님 PIN' }[mode]; $('padmsg').textContent = { phone: '본인 번호의 010 다음 8자리를 눌러 주세요.', course: '강사 핸드폰 번호의 010 다음 8자리를 넣으면 그 강좌로 기록합니다. 건너뛰어도 출결은 쌓이고, 나중에 넣을 수 있습니다.', pin: '본인 핸드폰 번호의 010 다음 8자리를 누르고 확인을 누르세요.' }[mode]; clearTimeout(padT); if (mode === 'course') padT = setTimeout(() => pad.mode === 'course' && $('pad').open && $('pad').close(), 60000); $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = mode === 'course' ? '건너뛰기' : '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
+let padT = 0; $('pad').onclose = () => { if (pad.mode === 'course') skipped = true; hold = Math.max(0, hold - 1); pad.v = ''; };
 function show() { const v = pad.v.padEnd(8, '_'); $('disp').textContent = pad.mode === 'phone' ? `010-${v.slice(0, 4)}-${v.slice(4)}` : '●'.repeat(pad.v.length) || '\u00a0'; }
 function press(k) { if ($('padin').hidden) return; pad.v = k === '지우기' ? pad.v.slice(0, -1) : k === '전체삭제' ? '' : pad.v.length < 8 ? pad.v + k : pad.v; show(); if (pad.mode === 'phone' && pad.v.length === 8) find(); }
 $('keys').onclick = e => e.target.dataset.k && press(e.target.dataset.k); $('pad').addEventListener('keydown', e => { if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') press('지우기'); });
@@ -221,30 +229,49 @@ $('padyes').onclick = async () => {
       const no = pad.no, pic = shot(480); pad.fail = 0; const { rec, old } = await record(no, 'phone'); if (rec && pic) await lockPut('photos', today + '_' + no, pic).catch(console.warn);
       hold++; $('pad').close(); if (rec) beep(660, 880);
       await result(old && !old.pending ? 'ok' : 'temp', students.get(no)?.name ?? '', rec ? `임시 ${rec.status}으로 등록되었습니다` : old.pending ? '오늘은 이미 임시 출결로 등록되어 있습니다' : `오늘은 이미 ${old.status} 처리되었습니다`, (rec || old).time || '', pic, rec ? '임시 출결로 등록되었습니다.' : ''); hold = Math.max(0, hold - 1);
-    } else { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; await call('pin', { pin: p }); pin = p; $('pad').close(); enter(); }
+    } else if (pad.mode === 'course') { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; const j = await call('courses', { pin: p }); await pickCourse(p, j);
+    } else { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; const j = await call('pin', { pin: p }); pin = p; me = { role: j.role || 'admin', name: j.name || '' }; $('pad').close(); enter(); }
   } catch (e) { pad.v = ''; show(); $('padmsg').textContent = why(e); } finally { $('padyes').disabled = false; }
 };
 $('byphone').onclick = () => loaded ? openPad('phone') : toast('아직 학생 명단을 불러오지 못했습니다.'); $('teacher').onclick = $('go2').onclick = () => openPad('pin');
 
+// 선생님 PIN으로 오늘 수업하는 강좌를 찾아 이 태블릿에 연결한다. 이미 ‘미지정’으로 쌓인 기록이 있으면 함께 넣을지 묻는다
+$('cpin').onclick = () => openPad('course');
+async function pickCourse(p, j) {
+  const T = j.courses.filter(k => k.days.some(d => d.d === today)), L = j.role === 'admin' && !T.some(k => k.teachers.includes(j.name)) ? T : T.filter(k => k.teachers.includes(j.name));
+  if (!L.length) { pad.v = ''; show(); $('padmsg').textContent = `${j.name ? j.name + ' 선생님은 ' : ''}오늘 수업이 있는 강좌가 없습니다. 강좌 날짜를 확인하거나 건너뛰어 주세요.`; return; }
+  $('pad').close(); hold++; try {
+    const k = L.length === 1 ? L[0] : await choose(L); if (!k) return; keep('course', { id: k.id, date: today }); if (queue.length) await sync().catch(() => {}); paint();
+    const n = Object.values(server).filter(r => !r.cid && r.dev === dev).length;
+    if (n && await ask(`미지정 출결 ${n}건을 넣을까요?`, `이 태블릿에서 오늘 강좌 없이 쌓인 기록을 ‘${k.title}’에 넣습니다.`, '강좌에 넣기')) { take(await call('attach', { pin: p, dev, course: k.id, date: today })); }
+    toast(`‘${k.title}’ 강좌로 출결을 받습니다.`);
+  } catch (e) { toast(why(e)); } finally { hold = Math.max(0, hold - 1); paint(); }
+}
+function choose(L) { $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}</button>`).join(''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
+
 // ───────── 선생님 메뉴
-let tab = 'face';
-function enter() { admin = true; hold++; $('kiosk').hidden = true; $('admin').hidden = false; go('face'); vinfo(); sync().catch(() => {}).then(() => vaultSync()); }
-function leave() { if (!admin) return; admin = false; pin = ''; papers = null; $('pdfv').replaceChildren(); $('pdfv').hidden = $('docview').hidden = true; $('docview').srcdoc = ''; hold = Math.max(0, hold - 1); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('admin').hidden = true; $('kiosk').hidden = false; $('cam').play().catch(() => {}); ready(); if (running) idle(); }
-$('back').onclick = leave; function go(t) { tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.t === t); $('p-' + b.dataset.t).hidden = b.dataset.t !== t; }); t === 'doc' ? openDoc() : draw(); } $('tabs').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
+let tab = 'face', me = { role: 'admin', name: '' }, dayF = 'today';
+const api = { call: (a, b) => call(a, { pin, ...b }), why, toast, ask, students: () => [...students.values()], changed: () => sync().catch(() => {}) };
+function regist() { $('tabs').hidden = true; document.querySelectorAll('#admin>section').forEach(s => s.hidden = true); $('p-course').hidden = false; CourseUI.register($('p-course'), { ...api, done: (p, j) => { pin = p; me = j; toast(`${j.name} 선생님으로 등록했습니다. 다음부터 본인 PIN으로 로그인하세요.`); enter(true); } }); }
+function enter(on) { if (!on) hold++; admin = true; $('kiosk').hidden = true; $('admin').hidden = false; $('mename').textContent = me.role === 'guest' ? '미등록 선생님' : me.name ? `${me.name} 선생님` : ''; if (me.role === 'guest') return regist(); $('tabs').hidden = false; go('face'); vinfo(); sync().catch(() => {}).then(() => vaultSync()); }
+function leave() { if (!admin) return; admin = false; pin = ''; $('p-course').replaceChildren(); papers = null; $('pdfv').replaceChildren(); $('pdfv').hidden = $('docview').hidden = true; $('docview').srcdoc = ''; hold = Math.max(0, hold - 1); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('admin').hidden = true; $('kiosk').hidden = false; $('cam').play().catch(() => {}); ready(); if (running) idle(); }
+$('back').onclick = leave; function go(t) { tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.t === t); $('p-' + b.dataset.t).hidden = b.dataset.t !== t; }); if (t !== 'course') $('p-course').replaceChildren(); t === 'doc' ? openDoc() : t === 'course' ? CourseUI.mount($('p-course'), api) : draw(); } $('tabs').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
 async function draw() {
-  if (tab === 'doc') return;
+  if (tab === 'doc' || tab === 'course' || me.role === 'guest') return;
   if (tab === 'face') {
     const q = $('q').value.trim(), l = [...students.values()].filter(s => !q || s.no.includes(q) || s.name.includes(q));
     $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-i="${esc(s.no)}">정보 수정</button><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
   } else {
     const q0 = lim(); $('dlim').textContent = `오늘 ${q0.t}까지 출석${q0.base && q0.base !== q0.t ? ` (기본 ${q0.base}${q0.note ? ' · ' + q0.note : ''})` : ''}`;
-    const day = today, l = [...students.values()].map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')}${['조퇴', '인정결석', '공결', '결석'].filter(c).map(k => ` · ${k} ${c(k)}`).join('')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
+    $('dcs').hidden = !courses.length; $('dcs').innerHTML = [['today', '오늘 수업하는 학생'], ...courses.filter(k => k.today).map(k => [k.id, k.title]), ['', '강좌 미지정 기록'], ['all', '모든 학생']].map(([v, t]) => `<option value="${esc(v)}"${v === dayF ? ' selected' : ''}>${esc(t)}</option>`).join('');
+    const inF = s => !courses.length || dayF === 'all' || (dayF === 'today' ? s.cid || recOf(s.no) : dayF === '' ? recOf(s.no) && !cidOf(s.no) : cidOf(s.no) === dayF);
+    const day = today, l = [...students.values()].filter(inF).map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')}${['조퇴', '인정결석', '공결', '결석'].filter(c).map(k => ` · ${k} ${c(k)}`).join('')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
     const pics = new Map(await Promise.all(pend.map(async ([s]) => [s.no, await lockGet('photos', day + '_' + s.no).catch(() => null)]))); if (!admin || tab !== 'day') return;
     const ord = r => !r ? 2 : r.pending ? 0 : 1; l.sort((a, b) => ord(a[1]) - ord(b[1]) || (a[1]?.sec || '').localeCompare(b[1]?.sec || '')); // 임시 → 기록 있음 → 기록 없음
     $('dlist').innerHTML = l.map(([s, r]) => `<article>${pics.get(s.no) ? `<img src="${esc(pics.get(s.no))}" alt="임시 출결 때 찍힌 사진">` : ''}<div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${!r ? 'mute' : r.status === '출석' && !r.pending ? 'on' : 'off'}">${r ? `${esc(r.time)} ${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div>${r?.pending ? `<div style="display:grid;gap:6px"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : r ? `<button data-e="${esc(s.no)}">정정</button>` : `<button data-a="${esc(s.no)}">등록</button>`}</article>`).join('');
   }
 }
-$('q').oninput = draw; $('reload').onclick = () => sync().then(() => toast('명단을 새로 불러왔습니다.'), e => toast(why(e)));
+$('dcs').onchange = e => { dayF = e.target.value; draw(); }; $('q').oninput = draw; $('reload').onclick = () => sync().then(() => toast('명단을 새로 불러왔습니다.'), e => toast(why(e)));
 async function confirmTemp(nos, yes) { try { if (queue.length) await sync(); const day = today; take(await call(yes ? 'approve' : 'reject', { pin, date: day, nos })); for (const n of nos) await box.del('photos', day + '_' + n); toast(yes ? '확인했습니다. 시트에도 반영했습니다.' : '기록을 취소했습니다.'); } catch (e) { toast(why(e)); } }
 $('dlist').onclick = async e => { const { y, n, e: ed, a } = e.target.dataset; if (ed) openEdit(ed); if (a) openEdit(null, a); if (y) { e.target.disabled = true; await confirmTemp([y], true); draw(); } if (n && await ask('임시 출결을 취소할까요?', `${students.get(n).name} 학생의 오늘 기록이 시트에서 지워집니다.`, '기록 취소')) confirmTemp([n], false); };
 $('okall').onclick = async () => { const nos = [...students.keys()].filter(n => recOf(n)?.pending); if (await ask(`${nos.length}명을 모두 확인할까요?`, '사진을 보고 본인이 맞는지 확인한 뒤 눌러 주세요. 확인하면 사진은 지워집니다.', '모두 확인')) confirmTemp(nos, true); };
@@ -319,7 +346,7 @@ function setSt(s) { ed.st = s; document.querySelectorAll('#sts button').forEach(
 function openEdit(no, pre) {
   const s = students.get(no), r = no && recOf(no); Object.assign(ed, { no, day: today, sel: new Set(pre ? [pre] : []) });
   $('edt').textContent = no ? `${s.name} 출결 정정` : '직접 출결 등록'; $('edsub').textContent = no ? `${s.no} · 지금 기록: ${r.time} ${r.status}` : '오늘 기록이 없는 학생만 나옵니다. 여러 명을 함께 고를 수 있습니다.';
-  $('pick').hidden = !!no; $('eddel').hidden = !no; $('pq').value = $('why').value = ''; $('etime').value = r?.time || timeOf(); setSt(r?.status || judge(timeOf())); $('edmsg').dataset.ok = ''; $('edsave').textContent = '저장'; if (!no) picks(); $('edit').showModal();
+  $('pick').hidden = !!no; $('eddel').hidden = !no; $('pq').value = $('why').value = ''; $('etime').value = r?.time || timeOf(); setSt(r?.status || judge(timeOf(), no || pre)); $('edmsg').dataset.ok = ''; $('edsave').textContent = '저장'; if (!no) picks(); $('edit').showModal();
 }
 const noRec = () => [...students.values()].filter(s => !recOf(s.no)), hitQ = s => { const q = $('pq').value.trim(); return !q || s.no.includes(q) || s.name.includes(q); };
 function picks() { $('plist').innerHTML = noRec().filter(hitQ).map(s => `<label><input type="checkbox" value="${esc(s.no)}"${ed.sel.has(s.no) ? ' checked' : ''}><span>${esc(s.name)}<br><span class="mute" style="font-size:14px">${esc(s.no)}</span></span></label>`).join('') || '<p class="mute">해당하는 학생이 없습니다.</p>'; $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; }
@@ -334,8 +361,8 @@ async function change(action, body, done) {
 $('edsave').onclick = () => {
   const nos = ed.no ? [ed.no] : [...ed.sel], t = $('tl').hidden ? '' : $('etime').value;
   if (!nos.length) return $('edmsg').textContent = '학생을 골라 주세요.'; if (!$('tl').hidden && !t) return $('edmsg').textContent = '출결 시각을 넣어 주세요.';
-  if (ed.st === '출석' && t > lim().t) { if ($('edmsg').dataset.ok !== t) { $('edmsg').dataset.ok = t; return $('edmsg').textContent = `${lim().t}이 지난 시각입니다. 그래도 출석으로 저장하려면 한 번 더 눌러 주세요.`; } }
-  $('edmsg').dataset.ok = ''; change('edit', { nos, status: ed.st, time: t, why: $('why').value }, `${nos.length > 1 ? nos.length + '명을' : students.get(nos[0]).name + ' 학생을'} ${ed.st}(으)로 저장했습니다.`);
+  if (ed.st === '출석' && !students.get(nos[0])?.late && t > lim().t) { if ($('edmsg').dataset.ok !== t) { $('edmsg').dataset.ok = t; return $('edmsg').textContent = `${lim().t}이 지난 시각입니다. 그래도 출석으로 저장하려면 한 번 더 눌러 주세요.`; } }
+  $('edmsg').dataset.ok = ''; change('edit', { nos, course: cur()?.id || '', status: ed.st, time: t, why: $('why').value }, `${nos.length > 1 ? nos.length + '명을' : students.get(nos[0]).name + ' 학생을'} ${ed.st}(으)로 저장했습니다.`);
 };
 $('eddel').onclick = async () => { const no = ed.no; if (await ask('출결 기록을 삭제할까요?', `${students.get(no).name} 학생의 오늘 기록이 시트에서 지워지고 ‘기록 없음’이 됩니다. 다시 얼굴을 인식하면 그 시각으로 새로 기록됩니다.`, '삭제')) change('remove', { nos: [no] }, '기록을 삭제했습니다.'); };
 // 날짜별 출석 기준시각
@@ -439,8 +466,9 @@ $('link').onsubmit = async e => {
   e.preventDefault(); $('lpin').blur(); // 화면 키보드를 내려 안내가 가려지지 않게 한다
   const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return tell('PIN은 숫자 4~8자리입니다.');
   tell('확인하고 있습니다.', true);
-  try { const j = await call('login', { pin: p }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); $('lpin').value = ''; tell(''); }
-  catch (x) { console.warn(x); link = null; tell(x.code === 'key' ? OLDCODE : why(x)); }
+  try { const j = await call('login', { pin: p, dev, trust: conf('trust') || '', reg: $('lreg').value.trim() }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); if (j.trust) keep('trust', j.trust); $('lpin').value = $('lreg').value = ''; $('lregl').hidden = true; tell('');
+    if (j.role === 'guest' && await ask('선생님으로 등록할까요?', '이름과 본인 PIN을 등록하면 다음부터 본인 핸드폰 번호로 들어갑니다. 출결만 받을 때는 취소를 눌러도 됩니다.', '등록하기')) { pin = p; me = { role: 'guest', name: '' }; enter(); } }
+  catch (x) { console.warn(x); link = null; if (x.code === 'newdev') { $('lregl').hidden = false; $('lreg').focus(); } tell(x.code === 'key' ? OLDCODE : why(x)); }
 };
 document.querySelectorAll('.vtext').forEach(x => x.textContent = `얼굴인식 출결 (${VER})`);
 tick(); setInterval(tick, 1000);
@@ -454,7 +482,7 @@ tick(); setInterval(tick, 1000);
     const old = dayOf(new Date(Date.now() - 7 * 864e5)); for (const k of await box.keys('photos')) if (k.slice(0, 10) < old) box.del('photos', k);
   } catch (e) { console.warn(e); toast('이 브라우저에는 얼굴 정보를 저장할 수 없습니다. 시크릿 모드가 아닌지 확인해 주세요.'); }
   const h = location.hash.match(/^#c=(.+)$/); if (h) { try { const [url, key] = JSON.parse(decodeURIComponent(escape(atob(h[1])))); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) throw 0; history.replaceState(null, '', location.pathname); if (!link || (link.url === url && link.key === key) || await ask('다른 출결DB에 연결할까요?', '지금 연결된 곳 대신 새 출결DB에 기록합니다.', '새로 연결')) { link = { url, key }; keep('link', link); } } catch { toast('연결 주소가 잘못되었습니다.'); } }
-  const c = conf('cache'); if (link && c) { cfg = c.config; students = new Map(c.students.map(s => [s.no, s])); if (c.date === today) server = c.records; loaded = true; }
+  const c = conf('cache'); if (link && c) { courses = c.date === today ? c.courses || [] : []; cfg = c.config; students = new Map(c.students.map(s => [s.no, s])); if (c.date === today) server = c.records; loaded = true; }
   paint(); if (!link) { $('smsg').textContent = '선생님 PIN으로 로그인해 주세요.'; return; }
   try { await sync(); } catch (e) { if (!loaded) $('smsg').textContent = why(e); else if (e.code) toast(why(e)); }
 })();

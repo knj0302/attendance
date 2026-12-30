@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#0c1f40">
+<meta name="format-detection" content="telephone=no"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="출결확인">
+<title>방과후 출결 (선생님)</title>
+<link rel="manifest" href="teacher.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--navy:#0c1f40;--ink:#14213a;--mute:#5a6780;--line:#d5dce8;--bg:#f2f5fa;--ok:#0f7a45;--late:#a85400;--temp:#7a5b00;--bad:#b3261e;--blue:#1257b8}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;word-break:keep-all}
+h1,h2,p{margin:0}button,input{font:inherit;color:inherit}
+button{min-height:46px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:600}
+button.main{background:var(--blue);border-color:var(--blue);color:#fff}button.bad{color:var(--bad)}button:disabled{opacity:.5}
+input{width:100%;min-height:48px;padding:8px 12px;border:1px solid #93a0b8;border-radius:10px;background:#fff}
+:focus-visible{outline:3px solid #ff9d2e;outline-offset:1px}
+.num{font-variant-numeric:tabular-nums}.mute{color:var(--mute)}
+#login{min-height:100dvh;display:grid;place-content:center;gap:16px;padding:24px;text-align:center;justify-items:center}
+#login img{width:96px;border-radius:20px}#login form{display:grid;gap:12px;width:min(320px,84vw)}#lpin{font-size:28px;text-align:center;letter-spacing:.3em}#lmsg{min-height:3em;color:var(--bad);font-weight:600}
+header{position:sticky;top:0;z-index:2;background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 12px}
+header .r{display:flex;align-items:center;justify-content:space-between;gap:10px}header h1{font-size:20px}header p{font-size:14px;color:#cdd9ef}
+header button{background:transparent;color:#fff;border-color:#5b74a5;flex:none}
+#app{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+section{max-width:720px;margin:0 auto;padding:14px 16px}
+#sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+#sum button{display:grid;justify-items:center;gap:0;padding:8px 2px;line-height:1.3;font-weight:500;font-size:14px}#sum b{font-size:25px;line-height:1.2}
+#sum button[aria-pressed=true]{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.s-ok{color:var(--ok)}.s-late{color:var(--late)}.s-temp{color:var(--temp)}.s-bad{color:var(--bad)}.s-none{color:var(--mute)}
+#q{margin:12px 0}
+#list{display:grid;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#list article{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}#list article:last-child{border:0}
+#list b{font-size:18px}#list .st{font-weight:700}#list .b{display:flex;gap:6px}#list .two{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#list a{display:grid;place-content:center;min-height:46px;padding:0 12px;border:1px solid var(--line);border-radius:10px;color:var(--blue);font-weight:600;text-decoration:none}
+.empty{padding:28px 16px;text-align:center;color:var(--mute)}
+#net{font-size:14px;margin-top:10px;text-align:center}
+nav{position:fixed;inset:auto 0 0;z-index:2;display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{border:0;border-radius:0;min-height:60px;background:transparent;color:var(--mute)}nav button[aria-selected=true]{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
+#pbar{display:flex;gap:8px;margin-bottom:10px}#pbar button:first-child{flex:1}
+#pwrap{overflow:auto;-webkit-overflow-scrolling:touch;height:calc(100dvh - 235px);min-height:320px;background:#dfe5ee;border-radius:10px}
+#pbox{overflow:hidden}#paper{border:0;width:1160px;transform-origin:0 0;background:#fff}
+dialog{width:100%;max-width:560px;margin:auto auto 0;border:0;border-radius:18px 18px 0 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));max-height:92dvh;overflow:auto;color:var(--ink)}
+dialog::backdrop{background:#07142b99}dialog h2{font-size:21px}
+#sts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}#sts button{min-height:52px}#sts button[aria-checked=true]{background:var(--navy);border-color:var(--navy);color:#fff}
+label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.6em;color:var(--bad);font-weight:600;margin-bottom:8px}
+.act{display:flex;gap:8px}.act .main{flex:1}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9;background:var(--navy);color:#fff;padding:12px 18px;border-radius:10px;width:max-content;max-width:92vw}
+</style>
+</head>
+<body>
+<main id="login"><img src="icon-192.png" alt=""><div><h1>방과후 출결</h1><p class="mute">선생님 전용 화면입니다.</p></div>
+  <form id="lf"><label>본인 PIN <span class="mute" style="font-weight:400">핸드폰 번호에서 010을 뺀 8자리</span><input id="lpin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label><label id="lregl" hidden>공용 PIN <span class="mute" style="font-weight:400">처음 쓰는 기기에서 한 번만</span><input id="lreg" type="password" inputmode="numeric" maxlength="8" autocomplete="off" style="font-size:28px;text-align:center;letter-spacing:.3em"></label><button id="lgo" class="main">로그인</button><p id="lmsg" role="status"></p></form></main>
+<main id="reg" style="padding:24px 16px" hidden></main>
+<div id="app" hidden>
+  <header><div class="r"><div><h1 id="ttl"></h1><p id="date" class="num"></p></div><button id="out">로그아웃</button></div></header>
+  <section id="p-day"><select id="cs" hidden aria-label="강좌별로 보기" style="font:inherit;width:100%;min-height:48px;padding:8px;border:1px solid #93a0b8;border-radius:10px;background:#fff;margin-bottom:10px"></select><div id="sum" role="group" aria-label="상태별로 보기"></div><input id="q" type="search" placeholder="이름 또는 학번 찾기" aria-label="이름 또는 학번 찾기"><div id="list"></div><p id="net" class="mute" role="status"></p></section>
+  <section id="p-course" style="max-width:1000px" hidden></section>
+  <section id="p-doc" hidden><div id="pbar"><button id="pre">새로 불러오기</button><button id="pout" aria-label="작게">－</button><button id="pin2" aria-label="크게">＋</button></div><p id="pmsg" role="status"></p><div id="pwrap" hidden><div id="pbox"><iframe id="paper" title="수업 서류" sandbox="allow-scripts allow-modals"></iframe></div></div></section>
+  <nav role="tablist"><button role="tab" data-t="day">오늘 출결</button><button role="tab" data-t="course">강좌·서류</button><button role="tab" data-t="a">기존 출석부</button><button role="tab" data-t="l">기존 출강표</button></nav>
+</div>
+<dialog id="ed"><h2 id="edt"></h2><p id="eds" class="mute"></p><div id="sts" role="radiogroup" aria-label="출결 상태"></div>
+  <label id="tl">출결 시각<input id="etime" type="time"></label><label>사유 (선택)<input id="why" maxlength="100" placeholder="예: 병원 진료" autocomplete="off"></label><p id="edm" class="msg" role="status"></p>
+  <div class="act"><button id="edsave" class="main">저장</button><button id="eddel" class="bad">기록 삭제</button><button data-x>닫기</button></div></dialog>
+<dialog id="li"><h2>오늘 출석 기준시각</h2><p id="lib" class="mute" style="margin-bottom:12px"></p><label>이 시각까지 출석<input id="lt" type="time"></label><label>사유 (선택)<input id="lw" maxlength="100" placeholder="예: 단축수업" autocomplete="off"></label><p id="lim2" class="msg" role="status"></p>
+  <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
+<dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="config.js?v=26.12.30v5"></script><script src="hwpx-tpl.js?v=26.12.30v5"></script><script src="docs.js?v=26.12.30v5"></script><script src="course.js?v=26.12.30v5"></script>
+<script>
+'use strict';
+// 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
+const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), two = n => String(n).padStart(2, '0');
+const dayOf = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, timeOf = (d = new Date()) => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const OUT = ['결석', '인정결석', '공결'], ST = ['출석', '지각', '조퇴', '인정결석', '결석'];
+const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', weak: '선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', setup: '출결DB의 처음 설정이 필요합니다.', input: '입력한 내용을 확인해 주세요.', gone: '명단에서 이 학생을 찾지 못했습니다.', server: '출결DB를 읽지 못했습니다.', action: '구글 시트의 Apps Script에 Course 파일을 추가하고 새 버전으로 배포해 주세요.', newdev: '이 기기는 처음입니다. 공용 PIN도 함께 넣어 주세요.', guest: '공용 PIN으로는 선생님 등록만 할 수 있습니다. 본인 PIN을 넣어 주세요.', duppin: '이미 등록된 PIN입니다.', dupname: '이미 등록된 이름입니다. 구분할 수 있게 넣어 주세요.', nocourse: '강좌를 찾지 못했습니다.', owner: '이 강좌의 강사나 관리자만 고칠 수 있습니다.', holiday: '휴일이 들어 있습니다. ‘일정과 내용 만들기’를 다시 눌러 주세요.', hours: '날짜별 시간의 합이 하루 시수·총 시수와 맞지 않습니다. 일정을 다시 만들어 주세요.' };
+let ses = JSON.parse(sessionStorage.getItem('ft') || 'null'), cfg = {}, courses = [], cf = 'today', students = [], recs = {}, day = '', filter = '', tab = 'day', papers = null, zoom = 0, touched = Date.now(), seen = 0;
+async function call(action, body = {}) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
+  try { const r = await fetch(WEBAPP, { method: 'POST', body: JSON.stringify({ action, key: ses?.key, ...body }), signal: c.signal }), j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j; } finally { clearTimeout(t); }
+}
+const why = e => REASON[e?.code] || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500); }
+function ask(t, b, y) { $('at').textContent = t; $('ab').textContent = b; $('ay').textContent = y; $('ask').showModal(); return new Promise(r => { $('ay').onclick = () => { r(true); $('ask').close(); }; $('ask').onclose = () => r(false); }); }
+document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+function take(j) { courses = j.courses || []; cfg = j.config; students = j.students; recs = j.records; day = j.date; seen = Date.now(); draw(); }
+const lim = () => cfg.late?.[day] || { t: '', base: '', note: '' };
+const kind = r => !r ? 'none' : r.pending ? 'temp' : OUT.includes(r.status) ? 'bad' : r.status === '출석' ? 'ok' : 'late';
+const NAME = { ok: '출석', late: '지각·조퇴', bad: '결석', none: '기록 없음' };
+function draw() {
+  $('ttl').textContent = cfg.school || '방과후 출결'; const d = new Date(day + 'T00:00'); $('date').textContent = d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+  const cid = s => recs[s.no]?.cid ?? s.cid ?? ''; $('cs').hidden = !courses.length; $('cs').innerHTML = [['today', '오늘 수업하는 학생'], ...courses.filter(k => k.today).map(k => [k.id, k.title]), ['', '강좌 미지정 기록'], ['all', '모든 학생']].map(([v, t]) => `<option value="${esc(v)}"${v === cf ? ' selected' : ''}>${esc(t)}</option>`).join('');
+  const all = students.filter(s => !courses.length || cf === 'all' || (cf === 'today' ? s.cid || recs[s.no] : cf === '' ? recs[s.no] && !cid(s) : cid(s) === cf)).map(s => [s, recs[s.no]]), temp = all.filter(([, r]) => kind(r) === 'temp').length, n = { ok: 0, late: 0, bad: 0, none: 0 };
+  // 임시 출결은 확인 전이라도 온 학생이므로 출석·지각에 넣어 센다
+  const group = r => !r ? 'none' : OUT.includes(r.status) ? 'bad' : r.status === '출석' ? 'ok' : 'late'; all.forEach(([, r]) => n[group(r)]++);
+  $('sum').innerHTML = Object.keys(NAME).map(k => `<button data-k="${k}" aria-pressed="${filter === k}"><b class="num s-${k}">${n[k]}</b>${NAME[k]}</button>`).join('');
+  const q = $('q').value.trim(), ord = { temp: 0, none: 1, bad: 2, late: 3, ok: 4 };
+  const l = all.filter(([s, r]) => (!filter || group(r) === filter) && (!q || s.name.includes(q) || s.no.includes(q))).sort((a, b) => ord[kind(a[1])] - ord[kind(b[1])] || a[0].no.localeCompare(b[0].no));
+  $('list').innerHTML = l.map(([s, r]) => { const k = kind(r), p = /^010\d{8}$/.test(s.phone || ''); return `<article><div><b>${esc(s.name)}</b> <span class="mute num">${esc(s.no)}</span><br><span class="st num s-${k}">${r ? `${OUT.includes(r.status) ? '' : esc(r.time) + ' '}${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div><div class="b">${p && (k === 'none' || k === 'bad') ? `<a href="tel:${s.phone}" aria-label="${esc(s.name)} 학생에게 전화">전화</a>` : ''}${k === 'temp' ? '' : `<button data-e="${esc(s.no)}">${r ? '정정' : '등록'}</button>`}</div>${k === 'temp' ? `<div class="two"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : ''}</article>`; }).join('') || `<p class="empty">${students.length ? '해당하는 학생이 없습니다.' : '학생 명단이 비어 있습니다. 구글 시트의 ‘학생명단’에 학생을 넣어 주세요.'}</p>`;
+  $('net').innerHTML = `${temp ? `임시 출결 ${temp}명은 본인인지 확인해 주세요. 사진은 태블릿에서 볼 수 있습니다.<br>` : ''}${lim().t ? `오늘은 ${esc(lim().t)}까지 출석 ` : ''}<button id="limb" style="min-height:44px;margin:6px 0">기준시각 변경</button><br><span class="num">${timeOf(new Date(seen))}에 불러옴 · 30초마다 새로 고칩니다</span>`;
+  $('limb').onclick = openLimit;
+}
+$('sum').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { filter = filter === b.dataset.k ? '' : b.dataset.k; draw(); } }; $('q').oninput = draw; $('cs').onchange = e => { cf = e.target.value; draw(); };
+let busy = false;
+async function sync(loud) { if (!ses || busy) return; busy = true; try { const j = await call('sync'); if (ses && !document.querySelector('dialog[open]')) take(j); } catch (e) { if (e.code === 'key') return logout(why(e)); if (loud) toast(why(e)); else if ($('net')) { const s = $('net').querySelector('span'); if (s) s.textContent = `연결이 끊겼습니다. ${timeOf(new Date(seen))} 기준입니다`; } } finally { busy = false; } }
+setInterval(() => { if (!ses || document.hidden) return; if (Date.now() - touched > 900000) return logout('15분 동안 쓰지 않아 로그아웃했습니다.'); if (tab === 'day') sync(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (document.hidden || !ses) return; if (Date.now() - touched > 900000) return logout('15분 동안 쓰지 않아 로그아웃했습니다.'); sync(); });
+addEventListener('pointerdown', () => touched = Date.now(), true); addEventListener('input', () => touched = Date.now(), true);
+
+// 로그인
+function logout(m = '') { ses = papers = null; students = []; recs = {}; filter = ''; $('q').value = ''; sessionStorage.removeItem('ft'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('paper').srcdoc = ''; $('list').innerHTML = ''; $('app').hidden = $('reg').hidden = true; $('reg').replaceChildren(); $('p-course').replaceChildren(); $('login').hidden = false; $('lmsg').textContent = m; }
+$('out').onclick = () => logout();
+const api = { call: (a, b) => call(a, { pin: ses.pin, ...b }), why, toast, ask, students: () => students, changed: () => sync() };
+const D = (() => { try { const d = JSON.parse(localStorage.getItem('ft-dev') || 'null'); if (d?.id) return d; } catch {} return { id: 'P-' + crypto.randomUUID().slice(0, 8), trust: '' }; })();
+async function enter() { if (ses.role === 'guest') { $('login').hidden = true; $('reg').hidden = false; return CourseUI.register($('reg'), { ...api, done: async (p, j) => { ses = { ...ses, pin: p, role: j.role, name: j.name }; sessionStorage.setItem('ft', JSON.stringify(ses)); $('reg').hidden = true; toast(`${j.name} 선생님으로 등록했습니다.`); try { await enter(); } catch (e) { logout(why(e)); } } }); }
+  const j = await call('sync'); $('login').hidden = true; $('app').hidden = false; take(j); go('day'); }
+$('lf').onsubmit = async e => {
+  e.preventDefault(); $('lpin').blur(); const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return $('lmsg').textContent = 'PIN은 숫자 4~8자리입니다.';
+  $('lgo').disabled = true; $('lgo').textContent = '확인 중…'; $('lmsg').textContent = '';
+  try { ses = null; const j = await call('login', { pin: p, dev: D.id, trust: D.trust, reg: $('lreg').value.trim() }); ses = { key: j.key, pin: p, role: j.role || 'admin', name: j.name || '' }; if (j.trust) { D.trust = j.trust; try { localStorage.setItem('ft-dev', JSON.stringify(D)); } catch {} } $('lreg').value = ''; $('lregl').hidden = true; await enter(); sessionStorage.setItem('ft', JSON.stringify(ses)); $('lpin').value = ''; touched = Date.now(); } catch (x) { ses = null; if (x.code === 'newdev') $('lregl').hidden = false; $('lmsg').textContent = why(x); }
+  $('lgo').disabled = false; $('lgo').textContent = '로그인';
+};
+
+// 정정, 등록, 임시 확인
+let no = null, st = '', okT = '';
+$('sts').innerHTML = ST.map(s => `<button role="radio" data-s="${s}">${s}</button>`).join('');
+function setSt(s) { st = s; okT = ''; $('edm').textContent = ''; document.querySelectorAll('#sts button').forEach(b => b.setAttribute('aria-checked', b.dataset.s === s)); $('tl').hidden = OUT.includes(s); }
+$('sts').onclick = e => e.target.dataset.s && setSt(e.target.dataset.s);
+function openEdit(n) { no = n; const s = students.find(s => s.no === n), r = recs[n]; $('edt').textContent = `${s.name} ${r ? '출결 정정' : '직접 등록'}`; $('eds').textContent = r ? `지금 기록: ${r.time || ''} ${r.status}` : '오늘 기록이 없습니다.'; $('eddel').hidden = !r; $('why').value = ''; $('etime').value = r?.time || timeOf(); setSt(r?.status && ST.includes(r.status) ? r.status : lim().t && timeOf() > lim().t ? '지각' : '출석'); $('ed').showModal(); }
+async function send(dlg, msg, action, body, done) {
+  const b = dlg ? [...dlg.querySelectorAll('.act button')] : []; b.forEach(x => x.disabled = true); if (msg) msg.textContent = '저장하고 있습니다.';
+  try { const j = await call(action, { pin: ses.pin, date: day, ...body }); dlg?.close(); take(j); toast(done); papers = null; } catch (e) { if (e.code === 'key') logout(why(e)); else msg ? msg.textContent = why(e) : toast(why(e)); } b.forEach(x => x.disabled = false);
+}
+$('edsave').onclick = () => { const t = $('tl').hidden ? '' : $('etime').value; if (!$('tl').hidden && !t) return $('edm').textContent = '출결 시각을 넣어 주세요.'; if (st === '출석' && lim().t && t > lim().t && okT !== t) { okT = t; return $('edm').textContent = `${lim().t}이 지난 시각입니다. 출석이 맞으면 한 번 더 눌러 주세요.`; } send($('ed'), $('edm'), 'edit', { nos: [no], status: st, time: t, why: $('why').value }, `${st}(으)로 저장했습니다.`); };
+$('eddel').onclick = async () => { const n = no, s = students.find(s => s.no === n); $('ed').close(); if (await ask('출결 기록을 삭제할까요?', `${s.name} 학생의 오늘 기록이 시트에서 지워집니다.`, '삭제')) send(null, null, 'remove', { nos: [n] }, '기록을 삭제했습니다.'); };
+$('list').onclick = async e => { const { e: ed, y, n } = e.target.dataset; if (ed) openEdit(ed); const s = students.find(s => s.no === (y || n)); if (y && await ask(`${s.name} 학생이 맞나요?`, '임시 출결을 정식 기록으로 바꿉니다.', '본인 확인')) send(null, null, 'approve', { nos: [y] }, '확인했습니다.'); if (n && await ask('임시 출결을 취소할까요?', `${s.name} 학생의 오늘 기록이 시트에서 지워집니다.`, '기록 취소')) send(null, null, 'reject', { nos: [n] }, '기록을 취소했습니다.'); };
+function openLimit() { const x = lim(); $('lib').textContent = `오늘 하루만 바뀝니다.${x.base ? ` 요일 기본값은 ${x.base}입니다.` : ''}`; $('lt').value = x.t; $('lw').value = x.note || ''; $('lim2').textContent = ''; $('li').showModal(); }
+$('ls').onclick = () => $('lt').value ? send($('li'), $('lim2'), 'limit', { time: $('lt').value, why: $('lw').value }, `오늘 기준시각을 ${$('lt').value}로 바꿨습니다.`) : $('lim2').textContent = '시각을 넣어 주세요.';
+$('lr').onclick = () => send($('li'), $('lim2'), 'limit', { time: '', why: '' }, '요일 기본값으로 되돌렸습니다.');
+
+// 출석부, 출강표: 시트의 출력 양식을 그대로 받아 화면 너비에 맞춰 줄여 보여 준다
+function go(t) { tab = t; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); $('p-day').hidden = t !== 'day'; $('p-doc').hidden = t === 'day' || t === 'course'; $('p-course').hidden = t !== 'course'; scrollTo(0, 0); if (t !== 'course') $('p-course').replaceChildren(); t === 'day' ? draw() : t === 'course' ? CourseUI.mount($('p-course'), api) : paper(); }
+document.querySelector('nav').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
+async function paper(fresh) {
+  const t = tab, m = $('pmsg'); if (!papers || fresh) { $('pwrap').hidden = true; m.textContent = '구글 시트에서 불러오고 있습니다.'; try { const p = await call('papers', { pin: ses.pin }); if (!ses) return; papers = p; } catch (e) { if (e.code === 'key') return logout(why(e)); m.textContent = why(e); return; } }
+  if (tab === 'day' || tab === 'course') return; m.textContent = ''; $('pwrap').hidden = false; $('paper').srcdoc = papers.html.replace('/*VIEW*/', `VIEW='${tab}';`); zoom = 0; fit();
+}
+function fit() { const w = $('pwrap').clientWidth; if (!w) return; const base = w / 1160, k = base * 1.35 ** zoom, h = Math.max($('pwrap').clientHeight, 320) / base; $('paper').style.height = h + 'px'; $('paper').style.transform = `scale(${k})`; $('pbox').style.width = 1160 * k + 'px'; $('pbox').style.height = h * k + 'px'; $('pout').disabled = !zoom; $('pin2').disabled = zoom > 4; }
+$('pin2').onclick = () => { zoom++; fit(); }; $('pout').onclick = () => { zoom = Math.max(0, zoom - 1); fit(); }; $('pre').onclick = () => paper(true); addEventListener('resize', fit);
+if (ses) enter().catch(e => logout(why(e)));
+</script>
+</body></html>
