@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v9'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v10'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -197,10 +197,13 @@ async function loop() {
 let engineErr = '';
 function ready() {
   $('start').hidden = running; $('box').hidden = !running; if (running) return;
-  $('link').hidden = !!link && loaded; const ok = link && loaded && engine; $('go').hidden = !ok; $('go2').hidden = !(link && loaded);
-  if (engineErr) $('smsg').textContent = engineErr; else if (link && loaded) $('smsg').textContent = engine ? '버튼을 누르면 카메라가 켜지고 출결이 시작됩니다.' : '얼굴 인식 기능을 불러오는 중입니다. 처음 한 번은 시간이 걸립니다.';
+  $('link').hidden = !!link && loaded; const ok = link && loaded && engine; // 바로 넘어갈 화면에서는 단추를 보여 주지 않는다. PIN 창이 떠 있거나 카메라를 켜는 중, 인식 기능을 불러오는 처음 8초
+  const soon = opening || $('pad').open || !asked || (!engine && !engineErr && performance.now() < 8000); $('go').hidden = !ok || soon; $('go2').hidden = !(link && loaded) || soon;
+  if (engineErr) $('smsg').textContent = engineErr; else if (link && loaded) $('smsg').textContent = engine ? soon ? '출결 화면을 준비하고 있습니다.' : camErr || '버튼을 누르면 카메라가 켜지고 출결이 시작됩니다.' : '얼굴 인식 기능을 불러오는 중입니다. 처음 한 번은 시간이 걸립니다.';
 }
-async function begin() { $('go').disabled = true; const ok = await openCam(); $('go').disabled = false; if (!ok || running) return; running = true; awake(); ready(); idle(); loop(); }
+let opening = false, camErr = '';
+setTimeout(() => ready(), 8200);
+async function begin() { if (opening) return; opening = true; camErr = ''; ready(); const ok = await openCam(); opening = false; if (!ok || running) { if (!running) { camErr = $('smsg').textContent; ready(); } return; } running = true; awake(); ready(); idle(); loop(); }
 // 크롬은 화면을 한 번 만져야만 전체 화면을 허락한다. 태블릿에서는 인증 화면을 처음 만질 때 주소창을 숨긴다. (홈 화면 앱으로 열면 처음부터 전체 화면)
 const asApp = () => ['fullscreen', 'standalone'].some(m => matchMedia(`(display-mode:${m})`).matches), wide = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); };
 addEventListener('click', () => { if (matchMedia('(pointer:coarse)').matches && !admin && !asApp()) wide(); });
@@ -212,8 +215,8 @@ $('go').onclick = () => { if (matchMedia('(pointer:coarse)').matches) wide(); be
 // ───────── 숫자판
 const pad = { mode: '', v: '', no: null, fail: 0, until: 0 };
 $('keys').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '전체삭제', 0, '지우기'].map(k => `<button data-k="${k}"${typeof k === 'string' ? ' style="font-size:18px"' : ''}>${k}</button>`).join('');
-function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = { phone: '핸드폰 번호로 임시 출결', course: '선생님 PIN', pin: '선생님 PIN' }[mode]; $('padmsg').textContent = { phone: '본인 번호의 010 다음 8자리를 눌러 주세요.', course: cur() ? `지금 수업명: ${cur().title}. 다른 수업이면 선생님 핸드폰 번호의 010 다음 8자리를 넣어 주세요.` : '선생님 핸드폰 번호의 010 다음 8자리를 넣으면 그 선생님의 오늘 수업으로 출결을 받습니다. 건너뛰면 미확인 수업으로 쌓이고, 나중에 PIN을 넣어 옮길 수 있습니다.', pin: '본인 핸드폰 번호의 010 다음 8자리를 누르고 확인을 누르세요.' }[mode]; clearTimeout(padT); if (mode === 'course') padT = setTimeout(() => pad.mode === 'course' && $('pad').open && $('pad').close(), 60000); $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = mode === 'course' ? cur() ? '이 수업 그대로' : '건너뛰기' : '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
-let padT = 0; $('pad').onclose = () => { if (pad.mode === 'course') autoGo(); hold = Math.max(0, hold - 1); pad.v = ''; };
+function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = { phone: '핸드폰 번호로 임시 출결', course: '선생님 PIN', pin: '선생님 PIN' }[mode]; $('padmsg').textContent = { phone: '본인 번호의 010 다음 8자리를 눌러 주세요.', course: cur() ? `지금 수업명: ${cur().title}. 다른 수업이면 선생님 PIN을 입력해 주세요.` : '수업 정보를 가져오기 위해 선생님 PIN을 입력해 주세요.', pin: '선생님 PIN을 입력해 주세요.' }[mode]; clearTimeout(padT); if (mode === 'course') padT = setTimeout(() => pad.mode === 'course' && $('pad').open && $('pad').close(), 60000); $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = mode === 'course' ? cur() ? '이 수업 그대로' : '건너뛰기' : '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
+let padT = 0; $('pad').onclose = () => { if (pad.mode === 'course') autoGo(); ready(); hold = Math.max(0, hold - 1); pad.v = ''; };
 function show() { const v = pad.v.padEnd(8, '_'); $('disp').textContent = pad.mode === 'phone' ? `010-${v.slice(0, 4)}-${v.slice(4)}` : '●'.repeat(pad.v.length) || '\u00a0'; }
 function press(k) { if ($('padin').hidden) return; pad.v = k === '지우기' ? pad.v.slice(0, -1) : k === '전체삭제' ? '' : pad.v.length < 8 ? pad.v + k : pad.v; show(); if (pad.mode === 'phone' && pad.v.length === 8) find(); }
 $('keys').onclick = e => e.target.dataset.k && press(e.target.dataset.k); $('pad').addEventListener('keydown', e => { if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') press('지우기'); });
@@ -245,7 +248,7 @@ $('byphone').onclick = () => loaded ? openPad('phone') : toast('아직 학생 �
 // 선생님 PIN으로 오늘 수업하는 강좌를 찾아 이 태블릿에 연결한다. 이미 ‘미확인’으로 쌓인 기록이 있으면 함께 넣을지 묻는다
 $('cpin').onclick = () => openPad('course');
 // 실행하면 가장 먼저 선생님 PIN을 묻는다. 건너뛰면 미확인 수업으로 출결을 받는다
-function askCourse() { if (asked || !link || !loaded || admin) return; asked = true; openPad('course'); }
+function askCourse() { if (asked || !link || !loaded || admin) return; asked = true; openPad('course'); ready(); }
 // PIN을 넣거나 건너뛰면 [출결 시작]을 따로 누르지 않아도 바로 카메라를 켠다
 function autoGo() { if (engine && loaded && !running && !admin) begin(); }
 const closed = d => new Promise(r => d.addEventListener('close', r, { once: true }));
@@ -524,7 +527,7 @@ document.querySelectorAll('p.vtext').forEach(x => x.textContent = `얼굴인식 
 tick(); setInterval(tick, 1000);
 (async () => {
   navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {});
-  loadEngine().catch(e => { console.error(e); engineErr = '얼굴 인식 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'; }).then(async () => { paint(); try { if (engine && loaded && !running && (await navigator.permissions.query({ name: 'camera' })).state === 'granted') begin(); } catch {} });
+  loadEngine().catch(e => { console.error(e); engineErr = '얼굴 인식 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'; }).then(async () => { paint(); try { if (engine && loaded && !running && asked && !$('pad').open && !admin && (await navigator.permissions.query({ name: 'camera' })).state === 'granted') begin(); } catch {} });
   try {
     for (const k of await box.keys('faces')) { const v = await lockGet('faces', k).catch(() => null); if (v) faces.set(k, v); }
     vkey = await box.get('keys', 'vault') || null; vinfo();
@@ -534,6 +537,7 @@ tick(); setInterval(tick, 1000);
   const h = location.hash.match(/^#c=(.+)$/); if (h) { try { const [url, key] = JSON.parse(decodeURIComponent(escape(atob(h[1])))); if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) throw 0; history.replaceState(null, '', location.pathname); if (!link || (link.url === url && link.key === key) || await ask('다른 출결DB에 연결할까요?', '지금 연결된 곳 대신 새 출결DB에 기록합니다.', '새로 연결')) { link = { url, key }; keep('link', link); } } catch { toast('연결 주소가 잘못되었습니다.'); } }
   const c = conf('cache'); if (link && c) { courses = c.date === today ? c.courses || [] : []; cfg = c.config; students = new Map(c.students.map(s => [s.no, s])); if (c.date === today) server = c.records; loaded = true; }
   paint(); if (!link) { $('smsg').textContent = '선생님 PIN으로 로그인해 주세요.'; return; }
+  askCourse(); // 저장해 둔 명단이 있으면 서버 응답을 기다리지 않고 바로 묻는다
   try { await sync(); } catch (e) { if (!loaded) $('smsg').textContent = why(e); else if (e.code) toast(why(e)); }
   askCourse();
 })();
