@@ -66,7 +66,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v17"></script><script src="hwpx-tpl.js?v=26.12.30v17"></script><script src="docs.js?v=26.12.30v17"></script><script src="course.js?v=26.12.30v17"></script>
+<script src="config.js?v=26.12.30v18"></script><script src="hwpx-tpl.js?v=26.12.30v18"></script><script src="docs.js?v=26.12.30v18"></script><script src="course.js?v=26.12.30v18"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
@@ -79,6 +79,7 @@ async function call(action, body = {}) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 75000);
   try { const r = await fetch(WEBAPP, { method: 'POST', body: JSON.stringify({ action, key: ses?.key, ...body }), signal: c.signal }), j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j; } finally { clearTimeout(t); }
 }
+const sno = n => /^\d0000$/.test(n) ? '선생님' : String(n ?? '');
 const why = e => REASON[e?.code] || (e?.name === 'AbortError' ? '구글 시트 응답이 평소보다 많이 늦습니다. 기기나 인터넷 문제가 아니니 잠시 뒤 다시 시도해 주세요.' : '') || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요.';
 let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500); }
 function ask(t, b, y) { $('at').textContent = t; $('ab').textContent = b; $('ay').textContent = y; $('ask').showModal(); return new Promise(r => { $('ay').onclick = () => { r(true); $('ask').close(); }; $('ask').onclose = () => { if (!$('ask').open) r(false); }; }); }
@@ -97,7 +98,7 @@ function draw() {
   $('sum').innerHTML = Object.keys(NAME).map(k => `<button data-k="${k}" aria-pressed="${filter === k}"><b class="num s-${k}">${n[k]}</b>${NAME[k]}</button>`).join('');
   const q = $('q').value.trim(), ord = { temp: 0, none: 1, bad: 2, late: 3, ok: 4 };
   const l = all.filter(([s, r]) => (!filter || group(r) === filter) && (!q || s.name.includes(q) || s.no.includes(q))).sort((a, b) => ord[kind(a[1])] - ord[kind(b[1])] || a[0].no.localeCompare(b[0].no));
-  $('list').innerHTML = l.map(([s, r]) => { const k = kind(r), p = /^010\d{8}$/.test(s.phone || ''); return `<article><div><b>${esc(s.name)}</b> <span class="mute num">${esc(s.no)}</span><br><span class="st num s-${k}">${r ? `${OUT.includes(r.status) ? '' : esc(r.time) + ' '}${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div><div class="b">${p && (k === 'none' || k === 'bad') ? `<a href="tel:${s.phone}" aria-label="${esc(s.name)} 학생에게 전화">전화</a>` : ''}${k === 'temp' ? '' : `<button data-e="${esc(s.no)}">${r ? '정정' : '등록'}</button>`}</div>${k === 'temp' ? `<div class="two"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : ''}</article>`; }).join('') || `<p class="empty">${students.length ? '해당하는 학생이 없습니다.' : '학생 명단이 비어 있습니다. 구글 시트의 ‘학생명단’에 학생을 넣어 주세요.'}</p>`;
+  $('list').innerHTML = l.map(([s, r]) => { const k = kind(r), p = /^010\d{8}$/.test(s.phone || ''); return `<article><div><b>${esc(s.name)}</b> <span class="mute num">${esc(sno(s.no))}</span><br><span class="st num s-${k}">${r ? `${OUT.includes(r.status) ? '' : esc(r.time) + ' '}${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div><div class="b">${p && (k === 'none' || k === 'bad') ? `<a href="tel:${s.phone}" aria-label="${esc(s.name)} 학생에게 전화">전화</a>` : ''}${k === 'temp' ? '' : `<button data-e="${esc(s.no)}">${r ? '정정' : '등록'}</button>`}</div>${k === 'temp' ? `<div class="two"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : ''}</article>`; }).join('') || `<p class="empty">${students.length ? '해당하는 학생이 없습니다.' : '학생 명단이 비어 있습니다. 구글 시트의 ‘학생명단’에 학생을 넣어 주세요.'}</p>`;
   $('net').innerHTML = `${temp ? `임시 출결 ${temp}명은 본인인지 확인해 주세요. 사진은 태블릿에서 볼 수 있습니다.<br>` : ''}${lim().t ? `오늘은 ${esc(lim().t)}까지 출석 ` : ''}<button id="limb" style="min-height:44px;margin:6px 0">기준시각 변경</button><br><span class="num">${timeOf(new Date(seen))}에 불러옴 · 30초마다 새로 고칩니다</span>`;
   $('limb').onclick = openLimit;
 }

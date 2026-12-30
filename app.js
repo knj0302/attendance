@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v17'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v18'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -34,6 +34,7 @@ async function call(action, body = {}, to = link) {
     if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j;
   } finally { clearTimeout(t); }
 }
+const sno = n => /^\d0000$/.test(n) ? '선생님' : String(n ?? '');
 const why = e => REASON[e?.code] || (e?.name === 'AbortError' ? '구글 시트 응답이 평소보다 많이 늦습니다. 기기나 인터넷 문제가 아니니 잠시 뒤 다시 시도해 주세요. (A5)' : '') || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요. (A1)';
 function take(j) {
   courses = j.courses || []; cfg = j.config; students = new Map(j.students.map(s => [s.no, s])); if (j.date === today) server = j.records;
@@ -290,7 +291,7 @@ async function draw() {
   if (tab === 'doc' || tab === 'cal' || tab === 'course' || tab === 'staff' || me.role === 'guest') return;
   if (tab === 'face') {
     const q = $('q').value.trim(), l = [...students.values()].filter(s => !q || s.no.includes(q) || s.name.includes(q));
-    $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-i="${esc(s.no)}">정보 수정</button><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
+    $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(sno(s.no))}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-i="${esc(s.no)}">정보 수정</button><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
   } else {
     const q0 = lim(); $('dlim').textContent = `오늘 ${q0.t}까지 출석${q0.base && q0.base !== q0.t ? ` (기본 ${q0.base}${q0.note ? ' · ' + q0.note : ''})` : ''}`;
     $('dcs').hidden = !courses.length; $('dcs').innerHTML = [['today', '오늘 수업하는 학생'], ...courses.filter(k => k.today).map(k => [k.id, k.title]), ['', '미확인 수업 기록'], ['all', '모든 학생']].map(([v, t]) => `<option value="${esc(v)}"${v === dayF ? ' selected' : ''}>${esc(t)}</option>`).join('');
@@ -298,7 +299,7 @@ async function draw() {
     const day = today, l = [...students.values()].filter(inF).map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')}${['조퇴', '인정결석', '공결', '결석'].filter(c).map(k => ` · ${k} ${c(k)}`).join('')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
     const pics = new Map(await Promise.all(pend.map(async ([s]) => [s.no, await lockGet('photos', day + '_' + s.no).catch(() => null)]))); if (!admin || tab !== 'day') return;
     const ord = r => !r ? 2 : r.pending ? 0 : 1; l.sort((a, b) => ord(a[1]) - ord(b[1]) || (a[1]?.sec || '').localeCompare(b[1]?.sec || '')); // 임시 → 기록 있음 → 기록 없음
-    $('dlist').innerHTML = l.map(([s, r]) => `<article>${pics.get(s.no) ? `<img src="${esc(pics.get(s.no))}" alt="임시 출결 때 찍힌 사진">` : ''}<div><b>${esc(s.name)}</b> <span class="mute">${esc(s.no)}</span><br><span class="${!r ? 'mute' : r.status === '출석' && !r.pending ? 'on' : 'off'}">${r ? `${esc(r.time)} ${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div>${r?.pending ? `<div style="display:grid;gap:6px"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : r ? `<button data-e="${esc(s.no)}">정정</button>` : `<button data-a="${esc(s.no)}">등록</button>`}</article>`).join('');
+    $('dlist').innerHTML = l.map(([s, r]) => `<article>${pics.get(s.no) ? `<img src="${esc(pics.get(s.no))}" alt="임시 출결 때 찍힌 사진">` : ''}<div><b>${esc(s.name)}</b> <span class="mute">${esc(sno(s.no))}</span><br><span class="${!r ? 'mute' : r.status === '출석' && !r.pending ? 'on' : 'off'}">${r ? `${esc(r.time)} ${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div>${r?.pending ? `<div style="display:grid;gap:6px"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : r ? `<button data-e="${esc(s.no)}">정정</button>` : `<button data-a="${esc(s.no)}">등록</button>`}</article>`).join('');
   }
 }
 $('dcs').onchange = e => { dayF = e.target.value; draw(); }; $('q').oninput = draw; $('reload').onclick = () => sync().then(() => toast('명단을 새로 불러왔습니다.'), e => toast(why(e)));
@@ -376,11 +377,11 @@ $('sts').innerHTML = ST.map(s => `<button role="radio" data-s="${s}">${s}</butto
 function setSt(s) { ed.st = s; document.querySelectorAll('#sts button').forEach(b => b.setAttribute('aria-checked', b.dataset.s === s)); const off = OUT.includes(s); $('tl').hidden = off; $('edmsg').textContent = ''; }
 function openEdit(no, pre) {
   const s = students.get(no), r = no && recOf(no); Object.assign(ed, { no, day: today, sel: new Set(pre ? [pre] : []) });
-  $('edt').textContent = no ? `${s.name} 출결 정정` : '직접 출결 등록'; $('edsub').textContent = no ? `${s.no} · 지금 기록: ${r.time} ${r.status}` : '오늘 기록이 없는 학생만 나옵니다. 여러 명을 함께 고를 수 있습니다.';
+  $('edt').textContent = no ? `${s.name} 출결 정정` : '직접 출결 등록'; $('edsub').textContent = no ? `${sno(s.no)} · 지금 기록: ${r.time} ${r.status}` : '오늘 기록이 없는 학생만 나옵니다. 여러 명을 함께 고를 수 있습니다.';
   $('pick').hidden = !!no; $('eddel').hidden = !no; $('pq').value = $('why').value = ''; $('etime').value = r?.time || timeOf(); setSt(r?.status || judge(timeOf(), no || pre)); $('edmsg').dataset.ok = ''; $('edsave').textContent = '저장'; if (!no) picks(); $('edit').showModal();
 }
 const noRec = () => [...students.values()].filter(s => !recOf(s.no)), hitQ = s => { const q = $('pq').value.trim(); return !q || s.no.includes(q) || s.name.includes(q); };
-function picks() { $('plist').innerHTML = noRec().filter(hitQ).map(s => `<label><input type="checkbox" value="${esc(s.no)}"${ed.sel.has(s.no) ? ' checked' : ''}><span>${esc(s.name)}<br><span class="mute" style="font-size:14px">${esc(s.no)}</span></span></label>`).join('') || '<p class="mute">해당하는 학생이 없습니다.</p>'; $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; }
+function picks() { $('plist').innerHTML = noRec().filter(hitQ).map(s => `<label><input type="checkbox" value="${esc(s.no)}"${ed.sel.has(s.no) ? ' checked' : ''}><span>${esc(s.name)}<br><span class="mute" style="font-size:14px">${esc(sno(s.no))}</span></span></label>`).join('') || '<p class="mute">해당하는 학생이 없습니다.</p>'; $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; }
 $('pq').oninput = picks; $('plist').onchange = e => { e.target.checked ? ed.sel.add(e.target.value) : ed.sel.delete(e.target.value); $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; };
 $('pall').onclick = () => { const l = noRec().filter(hitQ), all = l.every(s => ed.sel.has(s.no)); l.forEach(s => all ? ed.sel.delete(s.no) : ed.sel.add(s.no)); picks(); };
 $('sts').onclick = e => e.target.dataset.s && setSt(e.target.dataset.s);
