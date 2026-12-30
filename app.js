@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v19'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v20'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -93,12 +93,18 @@ function beep(...f) { buzz(f[0] < 300 ? [120, 80, 120] : f.length > 1 ? 90 : 45)
 function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
 function paint() {
   $('school').innerHTML = `${esc(cfg.school)} <span class="ver">(${VER})</span>`; const mb = members(), n = mb.length, k = mb.filter(s => { const r = recOf(s.no); return r && !OUT.includes(r.status); }).length, lo = loaded && courses.length ? loose() : 0;
-  $('cpin').hidden = !loaded; $('cpin').className = cur() ? 'set' : ''; $('cpin').innerHTML = `<span>수업명 : <b>${cur() ? esc(cur().title) : '미확인'}</b></span><small>${cur() ? '눌러서 바꾸기' : `눌러서 선생님 PIN 입력${lo ? ` · 미확인 출결 ${lo}건` : ''}`}</small>`;
-  $('count').textContent = loaded ? `오늘 ${k} / ${n}명` : '';
-  $('net').textContent = queue.length ? `출결DB로 보내는 중 ${queue.length}건` : online === false ? '출결DB 연결 끊김' : online ? '출결DB 연결됨' : ''; $('net').className = online === false ? 'off' : 'mute';
+  $('cpin').hidden = !loaded; $('cpin').className = cur() ? 'set' : ''; $('cpin').innerHTML = `<span>수업명 : <b>${cur() ? `${esc(cur().title)}<wbr>(${esc(conf('course').t || cur().teachers.join('·'))}선생님)` : '미확인'}</b></span><small>${cur() ? '눌러서 바꾸기' : `눌러서 선생님 PIN 입력${lo ? ` · 미확인 출결 ${lo}건` : ''}`}</small>`;
+  $('count').textContent = loaded ? `오늘 출석명단 ${k}/${n}명` : '';
+  $('net').innerHTML = (online === false ? '<i class="dot no"></i>' : online ? '<i class="dot"></i>' : '') + (queue.length ? `출결DB로 보내는 중 ${queue.length}건` : online === false ? '출결DB 연결 끊김' : online ? '출결DB 연결됨' : ''); $('net').className = online === false ? 'off' : 'mute';
   if (admin) draw(); wheel(); ready();
 }
-function tick() { const d = new Date(); $('clock').textContent = timeOf(d); $('date').textContent = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }) + ` · ${lim().t}까지 출석`; if (dayOf(d) !== today) { today = dayOf(d); server = {}; if (link) sync().catch(() => {}); paint(); } if (admin && Date.now() - touched > 300000 && !$('enroll').open) leave(); }
+// 시계: 바뀐 숫자만 살짝 밀려 올라가며 바뀐다
+let shown = ''; function flip(t) {
+  const c = $('clock'); if (t === shown) return; if (c.children.length !== t.length) { c.innerHTML = [...t].map(x => `<span class="${x === ':' ? 'co' : 'dg'}" aria-hidden="true"><b>${x}</b></span>`).join(''); c.setAttribute('role', 'img'); }
+  else [...t].forEach((x, i) => { if (x !== shown[i]) c.children[i].innerHTML = document.hidden ? `<b>${x}</b>` : `<i>${shown[i]}</i><b class="in">${x}</b>`; });
+  if (t.slice(0, 5) !== shown.slice(0, 5)) c.setAttribute('aria-label', t.slice(0, 5)); shown = t;
+}
+function tick() { const d = new Date(); flip(`${timeOf(d)}:${two(d.getSeconds())}`); $('date').textContent = d.toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' }) + ` · ${lim().t}까지 출석`; if (dayOf(d) !== today) { today = dayOf(d); server = {}; if (link) sync().catch(() => {}); paint(); } if (admin && Date.now() - touched > 300000 && !$('enroll').open) leave(); }
 let touched = Date.now(); addEventListener('pointerdown', () => touched = Date.now(), true); addEventListener('input', () => touched = Date.now(), true);
 
 // ───────── 출결 원통: 위에서 아래로 시간순. 아래로 쓸면 원통이 돌며 앞서 온 학생이 내려온다.
@@ -221,7 +227,7 @@ $('go').onclick = () => { if (matchMedia('(pointer:coarse)').matches) wide(); be
 // ───────── 숫자판
 const pad = { mode: '', v: '', no: null, fail: 0, until: 0 };
 $('keys').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '전체삭제', 0, '지우기'].map(k => `<button data-k="${k}"${typeof k === 'string' ? ' style="font-size:18px"' : ''}>${k}</button>`).join('');
-function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = { phone: '핸드폰 번호로 임시 출결', course: '선생님 PIN', pin: '선생님 PIN' }[mode]; $('padmsg').textContent = { phone: '본인 번호의 010 다음 8자리를 눌러 주세요.', course: cur() ? `지금 수업명: ${cur().title}. 다른 수업이면 선생님 PIN을 입력해 주세요.` : '수업 정보를 가져오기 위해 선생님 PIN을 입력해 주세요.', pin: '선생님 PIN을 입력해 주세요.' }[mode]; clearTimeout(padT); if (mode === 'course') padT = setTimeout(() => pad.mode === 'course' && $('pad').open && $('pad').close(), 60000); $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = mode === 'course' ? cur() ? '이 수업 그대로' : '건너뛰기' : '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
+function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = { phone: '핸드폰 번호로 임시 출결', course: '선생님 PIN', pin: '선생님 PIN' }[mode]; $('padmsg').textContent = { phone: '본인 번호의 010 다음 8자리를 눌러 주세요.', course: cur() ? `지금 수업명 : ${cur().title}\n다른 수업이면 선생님 PIN을 입력해 주세요.` : '수업 정보를 가져오기 위해 선생님 PIN을 입력해 주세요.', pin: '선생님 PIN을 입력해 주세요.' }[mode]; clearTimeout(padT); if (mode === 'course') padT = setTimeout(() => pad.mode === 'course' && $('pad').open && $('pad').close(), 60000); $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = mode === 'course' ? cur() ? '닫기' : '건너뛰기' : '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
 let padT = 0; $('pad').onclose = () => { if (pad.mode === 'course') autoGo(); ready(); hold = Math.max(0, hold - 1); pad.v = ''; };
 function show() { const v = pad.v.padEnd(8, '_'); $('disp').textContent = pad.mode === 'phone' ? `010-${v.slice(0, 4)}-${v.slice(4)}` : '●'.repeat(pad.v.length) || '\u00a0'; }
 function press(k) { if ($('padin').hidden) return; pad.v = k === '지우기' ? pad.v.slice(0, -1) : k === '전체삭제' ? '' : pad.v.length < 8 ? pad.v + k : pad.v; show(); if (pad.mode === 'phone' && pad.v.length === 8) find(); }
@@ -270,12 +276,25 @@ async function pickCourse(p, j) {
   const change = !!cur(); $('pad').close(); return change ? joinCourse(p, M, '바꿀 수업을 선택해 주세요.') : T.length ? joinCourse(p, T) : joinCourse(p, M, NOPLAN);
 }
 async function joinCourse(p, L, ment = '') { // ment가 있으면 수업이 하나뿐이어도 직접 고르게 한다
-  hold++; try {
-    const k = L.length === 1 && !ment ? L[0] : await choose(L, ment); if (!k) return; keep('course', { id: k.id, date: today }); if (queue.length) await sync().catch(() => {}); paint();
-    const n = Object.values(server).filter(r => !r.cid && r.dev === dev).length;
-    if (n && await ask(`미확인 출결 ${n}건을 옮길까요?`, `이 태블릿에서 오늘 미확인 수업으로 쌓인 기록을 ‘${k.title}’ 출결로 옮깁니다.`, '옮기기')) { take(await call('attach', { pin: p, dev, course: k.id, date: today })); }
-    toast(`‘${k.title}’ 수업으로 출결을 받습니다.`);
+  hold++; const was = cur(); try {
+    const k = L.length === 1 && !ment ? L[0] : await choose(L, ment); if (!k) return; keep('course', { id: k.id, date: today }); const mate = await whoTeaches(p, k); if (queue.length) await sync().catch(() => {}); paint();
+    const from = was && was.id !== k.id ? was : null, l = from ? recsOf(from.id) : []; if (l.length) await moveRecs(p, k, l, from); const n = recsOf(''); if (n.length) await moveRecs(p, k, n, null);
+    toast(`‘${k.title}’ 수업으로 출결을 받습니다.${mate && k.teachers.length > 1 ? ` 오늘 수업: ${mate} 선생님` : ''}`);
   } catch (e) { toast(why(e)); } finally { hold = Math.max(0, hold - 1); paint(); }
+}
+// PIN의 주인이 오늘 이 수업을 한 선생님으로 남는다. 다른 선생님 담당일이면 누가 하는지 묻는다
+async function whoTeaches(p, k) {
+  try { const b = { pin: p, dev, id: k.id }; let j = await call('taught', b); if (j.ask) { const yes = await ask(`오늘은 ${j.ask} 선생님 담당일입니다`, `‘${k.title}’ 수업을 대신 하시면 [제가 수업합니다]를 눌러 주세요. 오늘 담당이 바뀌고 출석부와 출강표에도 반영됩니다. ${j.ask} 선생님 수업이면 [취소]를 누르세요.`, '제가 수업합니다'); j = await call('taught', { ...b, sure: yes }); } if (j.who) keep('course', { id: k.id, date: today, t: j.who }); return j.who || ''; } catch (e) { console.warn(e); return ''; }
+}
+// 이 태블릿이 오늘 그 수업(빈 값이면 미확인)으로 받은 출결
+const recsOf = cid => Object.entries(server).filter(([, r]) => (r.cid || '') === cid && r.dev === dev).map(([no, r]) => ({ no, ...r })).sort((a, b) => (a.sec || a.time || '').localeCompare(b.sec || b.time || ''));
+/** 수업을 바꾸면 앞 수업으로 받은 학생을 보여 주고, 함께 옮길 학생을 고르게 한다. 앞뒤로 이어지는 다른 수업일 수도 있으므로 처음에는 아무도 고르지 않는다. 미확인 출결은 모두 고른 채로 보여 준다 */
+function moveRecs(p, k, L, from) {
+  const inn = no => !!k.roster?.includes(no); $('mvt').textContent = from ? '함께 옮길 학생을 선택해 주세요' : '미확인 출결을 옮길까요?'; $('mvx').textContent = `${from ? `오늘 ‘${from.title}’ 수업으로` : '오늘 수업을 고르지 않고'} 출결한 학생입니다. 고른 학생의 출결을 ‘${k.title}’ 수업으로 옮깁니다.`; $('mvm').textContent = '';
+  $('mvl').innerHTML = L.map(r => `<label><input type="checkbox" value="${esc(r.no)}"${from ? '' : ' checked'}><span>${esc(students.get(r.no)?.name || r.no)}<br><span class="mute" style="font-size:14px">${esc(r.time)} ${esc(r.status)}${inn(r.no) ? '' : ' · 수강생 아님'}</span></span></label>`).join('');
+  const box = () => [...$('mvl').querySelectorAll('input')], sel = () => box().filter(x => x.checked).map(x => x.value), tip = () => { const l = sel(), out = l.filter(n => !inn(n)).length; $('mvg').textContent = l.length ? `${l.length}명 옮기기` : '학생을 선택해 주세요'; $('mvg').disabled = !l.length; $('mvjl').hidden = !out; $('mvjt').textContent = `수강생이 아닌 ${out}명은 이 수업의 수강생으로도 추가`; };
+  $('mvj').checked = true; $('mvl').onchange = tip; $('mva').onclick = () => { box().forEach(x => x.checked = true); tip(); }; $('mvn').onclick = () => { box().forEach(x => x.checked = false); tip(); }; tip(); $('mvd').showModal();
+  return new Promise(done => { $('mvd').onclose = () => done(); $('mvc').onclick = () => $('mvd').close(); $('mvg').onclick = async () => { const nos = sel(); $('mvg').disabled = true; $('mvm').textContent = '옮기고 있습니다.'; try { const j = await call('looseSet', { pin: p, date: today, dev, from: from?.id || '', course: k.id, nos, join: !$('mvjl').hidden && $('mvj').checked }); await sync().catch(() => {}); $('mvd').close(); toast(`${j.n}명의 출결을 ‘${k.title}’ 수업으로 옮겼습니다.`); } catch (e) { $('mvm').textContent = why(e); $('mvg').disabled = false; } }; });
 }
 const wk = k => k.week ? `${[...k.week].join('·')}요일 · ` : '', md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
 function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '건너뛰기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join(''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
@@ -536,7 +555,7 @@ $('link').onsubmit = async e => {
   catch (x) { console.warn(x); link = null; if (x.code === 'newdev') { $('lregl').hidden = false; $('lreg').focus(); } tell(x.code === 'key' ? OLDCODE : why(x)); }
 };
 document.querySelectorAll('p.vtext').forEach(x => x.textContent = `얼굴인식 출결 (${VER})`);
-tick(); setInterval(tick, 1000);
+(function beat() { tick(); setTimeout(beat, 1005 - Date.now() % 1000); })();
 (async () => {
   navigator.serviceWorker?.register('sw.js').catch(() => {}); navigator.storage?.persist?.().catch(() => {});
   loadEngine().catch(e => { console.error(e); engineErr = '얼굴 인식 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.'; }).then(async () => { paint(); try { if (engine && loaded && !running && asked && !$('pad').open && !admin && (await navigator.permissions.query({ name: 'camera' })).state === 'granted') begin(); } catch {} });

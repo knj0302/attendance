@@ -416,9 +416,9 @@ const Curri = (() => {
   }
   const lines = (h, [a, b], r = 0, plain) => { if (h < 2) return `${a}, ${b} (${h}h)`; const x = Math.max(1, Math.min(h - 1, Math.floor(h / 2) - r)); return plain ? `${a} (${x}h)\n${b} (${h - x}h)` : `이론: ${a} (${x}h)\n실습: ${b} (${h - x}h)`; };
   /** 초안 만들기. prev는 선행강좌(없으면 null), step은 직접 고른 단계(0이면 자동) */
-  function draft({ title, keys = [], n, prev = null, step = 0 }) {
+  function draft({ title, keys = [], n, prev = null, step = 0, follow = true }) {
     const at = locate({ title, keys, prev, step }), S = stage(at.tr, at.n, title, keys), note = []; let l = S.l.map(x => ({ ...x })); if (at.n >= 4) l.forEach(x => x.plain = 1);
-    const seen = (prev?.days || []).map(d => ({ t: d.title || '', c: d.detail || '', p: '' })), nx = at.n < 5 ? stage(at.tr, at.n + 1, title, keys) : null;
+    const seen = (prev?.days || []).map(d => ({ t: d.title || '', c: d.detail || '', p: '' })), nx = at.n < 5 && follow ? stage(at.tr, at.n + 1, title, keys) : null;
     if (seen.length && at.n < 4) { const dup = l.filter(x => seen.some(y => nm(x.t).length > 3 && nm(y.t).includes(nm(x.t)))); if (dup.length && dup.length <= l.length - 4) { l = l.filter(x => !dup.includes(x)); note.push(`선행강좌에서 배운 내용은 뺐습니다: ${dup.map(x => x.t).join(', ')}`); } }
     let miss = []; if (seen.length && at.pt && at.pn <= 3 && at.n > at.pn) { const all = nm(seen.map(y => y.t + y.c).join('')); miss = at.pt.st[at.pn - 1][1].filter(x => RANK(x) === 1 && !all.includes(nm(x.t)) && !x.t.split(/[·,()와과 ]+/).some(w => w.length > 2 && all.includes(nm(w)))).slice(0, 3); if (miss.length) note.push(`선행강좌 계획서에 없던 내용은 첫 시간에 보충합니다: ${miss.map(x => x.t).join(', ')}`); }
     keys.filter(k => at.tr && !l.some(x => has(x, k)) && !at.tr.re?.test(k)).slice(0, 6).forEach(k => { const f = find(k); l.push(f ? { ...f } : { t: k, c: `${k} 개념과 쓰임`, p: `${k} 실습 과제` }); });
@@ -426,10 +426,10 @@ const Curri = (() => {
     const mini = { t: '미니 프로젝트', c: '배운 내용을 묶은 주제 정하기와 설계', p: `작은 ${at.tr?.w || '작품'} 만들기` }, end = { t: big ? '최종 발표와 회고' : '결과 발표와 정리', c: '결과물 시연, 상호 평가', p: `${big ? '포트폴리오 정리' : '배운 내용 정리'}${nx && !at.tr?.end ? `, 다음 과정(${nx.name}) 안내` : ''}` };
     if (at.tr?.end) { mini.t = at.tr.id === 'cert' ? '모의 시험' : '모의 면접'; mini.c = '실전과 같은 조건으로 진행'; mini.p = '결과 분석과 개별 피드백'; end.t = '최종 점검'; end.c = '개인별 약점 정리'; end.p = '마지막 정리와 다음 준비 안내'; }
     const M = n - (n >= 8 || prev && n >= 4 ? 1 : 0) - (n >= 4 ? 1 : 0) - (big || n < 6 ? 0 : 1); if (M > 0 && M * 2 < l.length) { l = Array.from({ length: M * 2 }, (_, i) => l[Math.floor(i * l.length / (M * 2))]); note.push('수업일이 적어 꼭 필요한 내용만 골랐습니다.'); }
-    const o = n >= 8 || prev && n >= 4 ? 1 : 0, e = n >= 4 ? 1 : 0, q = big || n < 6 ? 0 : n >= 16 ? Math.min(4, Math.round(n * .15)) : 1;
+    const o = n >= 8 || prev && n >= 4 ? 1 : 0, e = n >= 4 ? 1 : 0, q = big || n < 6 ? 0 : (n >= 16 ? Math.min(4, Math.round(n * .15)) : 1) + (!follow && n >= 10 ? 1 : 0); if (!follow && q > 1 && !at.tr?.end) note.push('이 강의로 끝나는 과정이라 마무리 프로젝트를 하루 늘렸습니다.');
     const slots = [...(o ? [{ u: [open], j: 0, k: 'open' }] : []), ...spread(l, n - o - e - q), ...Array.from({ length: q }, (_, i) => ({ u: [q > 1 ? { ...mini, t: `${mini.t} ${i + 1}`, ...(i ? { c: '진행 점검과 막힌 부분 해결', p: i === q - 1 ? '완성과 오류 수정' : '핵심 기능 구현' } : {}) } : mini], j: 0, k: 'proj' })), ...(e ? [{ u: [end], j: 0, k: 'end' }] : [])].slice(0, n);
     const road = at.tr || keys.length ? [1, 2, 3, 4, 5].map(i => ({ i, name: stage(at.tr, i, title, keys).name })) : [1, 2, 3, 4, 5].map(i => ({ i, name: stage(null, i, title, keys).name }));
-    return { n: at.n, known: !!at.tr, name: S.name, goal: S.goal, keys: S.keys, note, road, slots, tr: at.tr, title };
+    return { n: at.n, next: nx && !at.tr?.end ? nx.name : '', known: !!at.tr, name: S.name, goal: S.goal, keys: S.keys, note, road: follow ? road : road.filter(x => x.i <= at.n), slots, tr: at.tr, title };
   }
   const POOL = () => Object.values(U).flat(); function find(w) { const k = nm(w); if (k.length < 2) return null; return POOL().find(x => nm(x.t).includes(k)) || POOL().find(x => k.length > 2 && nm(x.c).includes(k)) || null; }
 
@@ -464,5 +464,7 @@ const Curri = (() => {
     String(req).replace(/((?:빼|없애|지우|삭제하|제외하|추가하|넣|바꾸|변경하|늘리|줄이)고)\s+/g, '$1\n').split(/\n|(?<=[줘요고])\s*[.,]\s+|\.\s+/).map(x => x.trim().replace(/^[-*·\d]+[.)]\s+/, '').replace(/[.]$/, '')).filter(Boolean).forEach(r => { const bak = S.map(s => ({ ...s, u: s.u && [...s.u] })); let x = 0; try { x = one(r); } catch (e) { console.warn(e); } if (x && S.length === N && S.every(Boolean)) done.push(x); else { S = bak; no.push(r); } });
     return { slots: S, done, no };
   }
-  return { draft, view, edit, base, locate, stepOf, NAME, track };
+  /** 이 강좌 다음에 올 과정의 단계와 이름 */
+  const after = k => { const at = locate({ prev: k }), s = stage(at.tr, at.n, k.title, k.keys || []); return { n: at.n, name: s.name }; };
+  return { after, draft, view, edit, base, locate, stepOf, NAME, track };
 })();

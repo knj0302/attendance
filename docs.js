@@ -31,9 +31,10 @@ const Docs = (() => {
     return pages.map((l, i) => ({ m: [14, 20, 12, 20], b: [...(i ? [] : head), table(W, [hd, ...l.map(q => q.r)], { s: 10, h: [11, ...l.map(q => q.h)], thick: 1 }), ...(i === pages.length - 1 ? [p(NOTE, { s: 10 }), ...(x.blank ? [p('※ 두 분 이상이 나누어 맡으면 일자 아래에 그날 맡은 분의 이름을 적습니다. 줄이 모자라면 줄을 추가해도 됩니다.', { s: 10 })] : [])] : [])] }));
   }
   const OUT = { '출석': 'ok', '지각': 'late', '조퇴': 'early', '인정결석': 'exc', '공결': 'exc', '결석': 'abs' };
+  const each = x => x.who?.length ? x.who : x.teachers; // 나를 먼저 보이거나 한 사람 것만 뽑을 때 who를 쓴다
   function attend(x) { // 강사별로, 강사가 맡은 날짜만 나온다. 학생 25명, 날짜 31일마다 쪽을 나눈다
     const S = x.signs, term = x.days.length ? `${x.days[0].d.slice(0, 4)}년  ${md2(x.days[0].d)} - ${x.days.at(-1).d.slice(0, 4) !== x.days[0].d.slice(0, 4) ? x.days.at(-1).d.slice(0, 4) + '년 ' : ''}${md2(x.days.at(-1).d)}` : '';
-    return x.teachers.flatMap(t => { const days = x.days.filter(d => d.t === t); return chunk(days, 31).flatMap((ds, di) => chunk(x.students, 25).map((st, pi) => {
+    return each(x).flatMap(t => { const days = x.days.filter(d => d.t === t); return chunk(days, 31).flatMap((ds, di) => chunk(x.students, 25).map((st, pi) => {
       const n = Math.max(27, ds.length), C = seq(n), dw = (178 - 40.7) / n; let m = '';
       const mon = C.map(i => { const v = ds[i] ? String(M(ds[i].d)) : '', r = v === m ? '' : v; if (v) m = v; return c(r, { s: 7 }); });
       const mark = (s, d) => { const v = x.log[s.no + '|' + d]; return v ? S[OUT[v]] || v[0] : d < x.today ? S.none : ''; };
@@ -46,7 +47,7 @@ const Docs = (() => {
   }
   function lecture(x) { // 하루 3시간까지는 기존 양식(1~6교시), 4시간부터는 교시 칸을 시수만큼 늘린다
     const big = Math.max(3, ...x.days.map(d => d.h)) > 3, max = Math.ceil(Math.max(3, ...x.days.map(d => d.h))), rate = Number(String(x.rate).replace(/\D/g, '')) || 0, v = x.signs.period;
-    return x.teachers.flatMap(t => { const days = x.days.filter(d => d.t === t), H = sum(days), per = (d, k) => c(x.blank ? '' : !d || d.h < k ? '-' : v), md = d => `${d.d.slice(5, 7)}월${d.d.slice(8)}일`; return chunk(days, big ? 18 : 30).map((ds, pi) => {
+    return each(x).flatMap(t => { const days = x.days.filter(d => d.t === t), H = sum(days), per = (d, k) => c(x.blank ? '' : !d || d.h < k ? '-' : v), md = d => `${d.d.slice(5, 7)}월${d.d.slice(8)}일`; return chunk(days, big ? 18 : 30).map((ds, pi) => {
       let w, rows, h, cols;
       if (big) { cols = max + 2; const cw = (178 - 32) / max; w = [10, 22, ...seq(max).map(() => cw)]; rows = [[c('번호'), c('교시\n월일'), ...seq(max).map(k => c(`${k + 1}교시`))], ...seq(18).map(i => [c(pi * 18 + i + 1), c(ds[i] ? md(ds[i]) : x.blank ? '' : '-'), ...seq(max).map(k => per(ds[i], k + 1))])]; h = [11, ...Array(18).fill(7.6)]; }
       else { cols = 10; const cw = (178 - 62.4) / 6; w = [9.2, 22, cw, cw, cw, 9.2, 22, cw, cw, cw]; const cell = i => [c(pi * 30 + i + 1), c(ds[i] ? md(ds[i]) : x.blank ? '' : '-'), ...[1, 2, 3].map(k => per(ds[i], k))]; rows = [[c('번호'), c('교시\n월일'), c('1교시'), c('2교시'), c('3교시'), c('번호'), c('교시\n월일'), c('4교시'), c('5교시'), c('6교시')], ...seq(15).map(i => [...cell(i), ...cell(i + 15)])]; h = [11, ...Array(15).fill(8.4)]; }

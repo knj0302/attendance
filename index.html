@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<meta name="version" content="26.12.30v19"><title>얼굴인식 출결</title>
+<meta name="version" content="26.12.30v20"><title>얼굴인식 출결</title>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
 <style>
 :root{color-scheme:dark;--night:#07142b;--panel:#0c1f40;--sky:#39c6ff;--ok:#1fb56b;--late:#ff9d2e;--temp:#ffd43b;--bad:#f0474f;--line:#2a4370;--mute:#a9bbdc}
@@ -29,7 +29,7 @@ input[type=checkbox]{width:26px;height:26px;min-height:26px;flex:none}
 #stage{position:relative;overflow:hidden;background:#000}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 #side{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(160deg,#0a1f45,#07142b 60%,#0b2450);display:flex;flex-direction:column;gap:14px;padding:22px 24px;border-left:1px solid var(--line);min-height:0}
-#side .mute,#side .ver{color:#d3e0f7}#side h1,#side p,#clock{text-shadow:0 1px 4px #07142b,0 0 10px #07142b}#school{font-size:22px}#date{font-size:17px}#clock{font-size:clamp(56px,7.4vw,96px);font-weight:700;line-height:1.05;letter-spacing:-.02em}
+#side .mute,#side .ver{color:#d3e0f7}#side h1,#side p,#clock{text-shadow:0 1px 4px #07142b,0 0 10px #07142b}#school{font-size:22px}#date{font-size:17px}#clock{font-size:clamp(46px,6.1vw,84px);font-weight:700;line-height:1.1;letter-spacing:-.02em;white-space:nowrap}#clock span{display:inline-block;position:relative;overflow:hidden;vertical-align:top;text-align:center;height:1.1em}#clock .dg{width:.62em}#clock .co{width:.3em}#clock b,#clock i{display:block;font:inherit}#clock i{position:absolute;inset:0;animation:dgo .32s ease-out forwards}#clock .in{animation:dgi .32s ease-out}@keyframes dgo{to{transform:translateY(-38%);opacity:0}}@keyframes dgi{from{transform:translateY(38%);opacity:0}}.dot{display:inline-block;width:13px;height:13px;border-radius:50%;background:#2fd37c;margin-right:8px;vertical-align:0}.dot.no{background:var(--bad)}
 .sum{display:flex;justify-content:space-between;gap:10px;align-items:baseline}#count{font-size:21px;font-weight:600}#net{font-size:15px}
 #wheel{position:relative;flex:1;min-height:200px;border-radius:14px;overflow:hidden;background:linear-gradient(#030a18f2,#15305cb8 30%,#2a519099 50%,#15305cb8 70%,#030a18f2);box-shadow:inset 9px 0 12px -6px #000a,inset -9px 0 12px -6px #000a}
 #wheel::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#030a18e6,#030a1800 34%,#030a1800 66%,#030a18e6)}
@@ -51,7 +51,7 @@ input[type=checkbox]{width:26px;height:26px;min-height:26px;flex:none}
 #foot{position:absolute;inset:auto 0 0;min-height:128px;padding:18px 26px;background:#07142bee;border-top:4px solid var(--sky);text-align:center}
 #msg{font-size:clamp(24px,2.8vw,36px);font-weight:700;line-height:1.3}#sub{font-size:19px;color:var(--mute)}
 #acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}#acts button{font-size:20px;min-height:76px;padding:8px;line-height:1.3}
-#cpin{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font-size:22px;line-height:1.25;padding:10px 16px;background:#2b2608;border:2px solid var(--temp);color:var(--temp)}#cpin span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cpin small{font-size:15px;font-weight:400;color:#f3e6b0}#cpin.set{background:#0c2a4d;border-color:var(--sky);color:#fff}#cpin.set small{color:#d3e0f7}#byphone{background:var(--temp);border-color:var(--temp);color:#1c1600}
+#cpin{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;font-size:22px;line-height:1.25;padding:10px 16px;background:#2b2608;border:2px solid var(--temp);color:var(--temp)}#cpin span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#cpin small{font-size:15px;font-weight:400;color:#f3e6b0}#cpin.set{background:#0c2a4d;border-color:var(--sky);color:#fff}#cpin.set span{font-size:24px;white-space:normal;color:var(--temp);font-weight:700;overflow-wrap:anywhere;word-break:keep-all}#cpin.set small{color:#d3e0f7}#byphone{background:var(--temp);border-color:var(--temp);color:#1c1600}
 #card{position:absolute;inset:auto 0 0;min-height:200px;padding:20px 26px;display:grid;grid-template-columns:150px minmax(0,1fr) auto;gap:22px;align-items:center;background:var(--ok);color:#fff}
 [data-s=late] #card{background:var(--late);color:#241200}[data-s=temp] #card{background:var(--temp);color:#1c1600}[data-s=bad] #card{background:var(--bad)}
 #card.nopic{grid-template-columns:minmax(0,1fr) auto}
@@ -63,7 +63,7 @@ input[type=checkbox]{width:26px;height:26px;min-height:26px;flex:none}
 #go{font-size:24px;padding:16px 44px}
 .form{display:grid;gap:14px;text-align:left;width:min(560px,90vw)}.form label{display:grid;gap:5px}
 .form label.ck{display:flex;gap:12px;align-items:flex-start}
-@media(orientation:portrait),(max-width:700px){#kiosk{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,1fr)}#side{border-left:0;padding:16px 20px;gap:10px}#hd{display:flex;justify-content:space-between;align-items:center}#clock{font-size:52px}#box{width:min(30vh,60vw);height:min(34vh,70vw);top:42%}#card{min-height:170px}}
+@media(orientation:portrait),(max-width:700px){#kiosk{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1.15fr) minmax(0,1fr)}#side{border-left:0;padding:16px 20px;gap:10px}#hd{display:flex;justify-content:space-between;align-items:center}#clock{font-size:42px}#box{width:min(30vh,60vw);height:min(34vh,70vw);top:42%}#card{min-height:170px}}
 
 .ver{font-size:.68em;font-weight:400;color:var(--mute);white-space:nowrap}.vtext{font-size:15px;color:var(--mute)}#start .vtext{font-size:15px}
 /* 오른쪽 배경: 작은 네모 격자 위로 사선 빛이 지나간다. 결과에 따라 빛 색이 바뀐다 */
@@ -87,7 +87,7 @@ input[type=checkbox]{width:26px;height:26px;min-height:26px;flex:none}
 .cpk{display:flex;flex-wrap:wrap;gap:8px;width:100%}.cpk[hidden]{display:none}.cpk button[aria-pressed=true]{background:#fff;color:#07142b}.cpk select{font:inherit;color:inherit;min-height:46px;padding:8px;border:1px solid #6f86b3;border-radius:10px;background:#061027;max-width:100%}#docs button[aria-pressed=true]{background:#fff;color:#07142b}#docview{width:100%;height:calc(100dvh - 235px);min-height:420px;border:0;border-radius:10px;background:#e9ecf2}#docmsg a{color:var(--sky);font-weight:700;font-size:20px}
 dialog{border:1px solid var(--line);border-radius:16px;padding:24px;width:min(460px,94vw);max-height:96vh;overflow:auto;background:var(--panel);color:#fff}
 dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px}
-#pad{text-align:center}#padmsg{min-height:1.5em}
+#pad{text-align:center}#padmsg{min-height:1.5em;white-space:pre-line;overflow-wrap:anywhere}
 #disp{font-size:34px;font-weight:700;padding:8px;margin-bottom:14px;border-bottom:3px solid var(--sky);white-space:nowrap}
 #keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}#keys button{font-size:27px;min-height:min(68px,11vh);background:#173059}#keys button:active{background:var(--sky);color:#04142b}
 #pad .row{margin-top:14px}#pad .row button{flex:1}#who{font-size:32px;font-weight:700;margin:22px 0}
@@ -96,9 +96,9 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 #dots{display:flex;gap:8px;margin-bottom:14px}#dots i{flex:1;height:10px;border-radius:5px;background:var(--line)}#dots i.y{background:#3fe08f}#emsg{font-size:22px;font-weight:600;min-height:2.7em}
 #edit{width:min(620px,96vw)}#sts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:14px 0}#sts button{padding:8px 4px;font-size:19px;min-height:58px}#sts button[aria-checked=true]{background:#fff;color:#07142b}
 #tl,#wl{display:grid;gap:5px}#wl{margin-top:10px}#edmsg{min-height:1.6em;margin:6px 0;color:var(--temp)}
-#plist{max-height:34vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}#plist label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:#173059;min-height:50px}
+.pls{margin-top:12px;max-height:46vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.pls label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:#173059;min-height:50px}.pls input{width:24px;height:24px;flex:none}#plist{max-height:34vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}#plist label{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:8px;background:#173059;min-height:50px}
 #toast{position:fixed;left:50%;top:24px;transform:translateX(-50%);background:#fff;color:#07142b;padding:12px 20px;border-radius:10px;z-index:9;width:max-content;max-width:92vw;font-weight:600}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){#clock i{display:none!important}*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -108,7 +108,7 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
     <div id="foot" role="status" aria-live="polite"><p id="msg"></p><p id="sub"></p></div>
     <div id="card" role="status" aria-live="assertive" hidden><img id="face" alt=""><div><p id="cname"></p><p id="cmsg"></p></div><p id="ctime" class="num"></p></div>
   </section>
-  <section id="side"><div id="fx" aria-hidden="true"><i></i><i></i></div><div id="hd"><div><h1 id="school">얼굴인식 출결</h1><p id="date" class="mute"></p></div><div id="clock" class="num">--:--</div></div>
+  <section id="side"><div id="fx" aria-hidden="true"><i></i><i></i></div><div id="hd"><div><h1 id="school">얼굴인식 출결</h1><p id="date" class="mute"></p></div><div id="clock" class="num">--:--:--</div></div>
     <button id="cpin" hidden></button>
     <div class="sum"><p id="count" class="num"></p><p id="net"></p></div>
     <div id="wheel"><div id="drum" tabindex="0" role="list" aria-label="오늘 출결한 학생"></div><p id="none">아직 출결한 학생이 없습니다</p></div>
@@ -152,6 +152,7 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
   <div class="row"><input id="pnd" type="date" aria-label="추가할 날짜" style="width:auto;flex:1"><button id="pdadd">수업일 추가</button></div>
   <p id="plmsg" role="status"></p><div class="row"><button id="psave" class="main" style="flex:1">저장</button><button class="x">닫기</button></div></dialog>
 <dialog id="cdlg"><h2 id="cdt"></h2><div id="cl" style="display:grid;gap:10px;margin:14px 0;max-height:62vh;overflow:auto"></div><button class="x" id="cdx">취소</button></dialog>
+<dialog id="mvd" style="width:min(720px,96vw)"><h2 id="mvt"></h2><p id="mvx" class="mute" style="margin:8px 0 12px"></p><div class="row" style="gap:8px"><button id="mva">전체 선택</button><button id="mvn">전체 해제</button></div><div id="mvl" class="pls"></div><label id="mvjl" style="display:flex;gap:10px;align-items:center;margin-top:12px"><input id="mvj" type="checkbox" checked style="width:24px;height:24px"><span id="mvjt"></span></label><p id="mvm" role="status" style="min-height:1.5em;margin:8px 0"></p><div class="row" style="gap:8px"><button id="mvg" class="main" style="flex:1"></button><button id="mvc">옮기지 않기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab"></p><div class="row" style="margin-top:18px"><button id="ay" class="main"></button><button id="an">취소</button></div></dialog>
 <div id="toast" role="status" hidden></div>
 <script>
@@ -159,5 +160,5 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 function showErr(t) { const m = document.getElementById('lmsg'), s = document.getElementById('smsg'), x = '화면에 오류가 났습니다. 새로고침해 주세요. 계속되면 크롬을 업데이트해 주세요. (' + t + ')'; if (m) m.textContent = x; if (s) s.textContent = x; }
 addEventListener('error', e => { if (e.message) showErr(e.message); }); addEventListener('unhandledrejection', e => console.warn(e.reason));
 </script>
-<script src="face-api.js"></script><script src="config.js?v=26.12.30v19"></script><script src="hwpx-tpl.js?v=26.12.30v19"></script><script src="docs.js?v=26.12.30v19"></script><script src="curri.js?v=26.12.30v19"></script><script src="course.js?v=26.12.30v19"></script><script src="app.js?v=26.12.30v19"></script>
+<script src="face-api.js"></script><script src="config.js?v=26.12.30v20"></script><script src="hwpx-tpl.js?v=26.12.30v20"></script><script src="docs.js?v=26.12.30v20"></script><script src="curri.js?v=26.12.30v20"></script><script src="course.js?v=26.12.30v20"></script><script src="app.js?v=26.12.30v20"></script>
 </body></html>
