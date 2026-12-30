@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v24'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v25'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
