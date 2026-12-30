@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v23'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v24'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -90,14 +90,30 @@ let audio; addEventListener('pointerdown', () => { try { audio ??= new AudioCont
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
 // 크롬은 화면을 연 뒤 첫 터치가 끝나기 전의 진동을 막는다. 그래서 첫 터치는 손을 뗄 때(click) 울린다
 const TAP = 'button:not(:disabled),select,input[type=checkbox],label.ck'; let early = false;
-addEventListener('pointerdown', e => { early = navigator.userActivation?.hasBeenActive ?? true; if (early && e.target.closest?.(TAP)) buzz(40); }, true);
-addEventListener('click', e => { if (!early && e.isTrusted && e.target.closest?.(TAP)) { early = true; buzz(40); } }, true);
-addEventListener('input', e => { if (e.target.matches?.('input:not([type=checkbox]):not([type=date]):not([type=time])')) buzz(30); }, true); // 태블릿 자판으로 넣는 칸(로그인 PIN 등)
-function beep(...f) { buzz(f[0] < 300 ? [120, 80, 120] : f.length > 1 ? 90 : 45); if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
-function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
+addEventListener('pointerdown', e => { early = navigator.userActivation?.hasBeenActive ?? true; if (early && e.target.closest?.(TAP)) sound('tap'); }, true);
+addEventListener('click', e => { if (!early && e.isTrusted && e.target.closest?.(TAP)) { early = true; sound('tap'); } }, true);
+addEventListener('input', e => { if (e.target.matches?.('input:not([type=checkbox]):not([type=date]):not([type=time])')) sound('tap'); }, true); // 태블릿 자판으로 넣는 칸(로그인 PIN 등)
+// ───────── 소리: 진동이 없는 태블릿도 많아 누를 때마다 짧게 소리를 낸다. [높이, 시작, 길이, 크기, 모양]
+const SND = {
+  tap: [[1500, 0, .045, .16, 'triangle']],
+  ok: [[784, 0, .16, .34], [1047, .13, .18, .34], [1319, .27, .34, .34]], // 출결 등록: 올라가는 세 음
+  late: [[1047, 0, .2, .34], [784, .18, .36, .34]], // 지각으로 등록: 내려가는 두 음
+  again: [[660, 0, .13, .3], [660, .2, .13, .3]], // 이미 출결함: 같은 음 두 번
+  no: [[233, 0, .22, .2, 'square'], [175, .27, .42, .2, 'square']], // 등록되지 않은 얼굴: 낮은 두 음
+  err: [[311, 0, .2, .16, 'square']], // 번호가 틀림
+  step: [[880, 0, .2, .3]]
+};
+const wake = () => { try { audio ??= new AudioContext(); return audio.state === 'running' ? Promise.resolve() : audio.resume(); } catch { return Promise.reject(); } };
+function sound(n) {
+  buzz({ no: [120, 80, 120], again: [40, 90, 40], ok: 90, late: 90 }[n] || 40); if (navigator.userActivation?.hasBeenActive === false && !audio) return; const at = Date.now();
+  wake().then(() => { if (Date.now() - at > 600) return; for (const [hz, s, d, v, w] of SND[n]) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + s + .005; o.type = w || 'sine'; o.frequency.value = hz; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(v, t + .008); g.gain.exponentialRampToValueAtTime(.0008, t + d); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + d + .03); } }, () => {});
+}
+let sayT = 0; function speak(m, late = 0) { clearTimeout(sayT); try { speechSynthesis.cancel(); } catch {} sayT = setTimeout(() => { try { const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }, late); }
+/** 기다리는 동안 문구 뒤의 점이 . .. ... 으로 바뀐다. 다른 문구로 바뀌거나 창이 닫히면 저절로 멈춘다 */
+function waiting(el, t) { el.innerHTML = `${esc(t)}<span class="wd" aria-hidden="true">.</span>`; const d = el.lastChild; let n = 1; const id = setInterval(() => { if (!d.isConnected || !d.offsetParent) return clearInterval(id); n = n % 3 + 1; d.textContent = '.'.repeat(n); }, 420); }
 function paint() {
   $('school').innerHTML = `${esc(cfg.school)} <span class="ver">(${VER})</span>`; const mb = members(), n = mb.length, k = mb.filter(s => { const r = recOf(s.no); return r && !OUT.includes(r.status); }).length, lo = loaded && courses.length ? loose() : 0;
-  $('cpin').hidden = !loaded; $('cpin').className = cur() ? 'set' : ''; $('cpin').innerHTML = `<span>수업명 : <b>${cur() ? `${esc(cur().title)}<wbr>(${esc(conf('course').t || cur().teachers.join('·'))}선생님)` : unset() ? '미지정' : '미확인'}</b></span><small>${cur() ? '눌러서 바꾸기' : `눌러서 선생님 PIN 입력${lo ? ` · 미확인 출결 ${lo}건` : ''}`}</small>`;
+  $('cpin').hidden = !loaded; $('cpin').className = cur() ? 'set' : ''; $('cpin').innerHTML = `<span>수업명 : <b>${cur() ? `${esc(cur().title)}<wbr>(${esc(conf('course').t || cur().teachers.join('·'))}선생님)` : unset() ? '미지정' : '미확인'}</b></span><small>${cur() ? '눌러서 바꾸기' : unset() ? '수업을 선택하지 않은 상태로 출결을 관리합니다. 눌러서 바꾸기' : `눌러서 선생님 PIN 입력${lo ? ` · 미확인 출결 ${lo}건` : ''}`}</small>`;
   $('count').textContent = loaded ? `오늘 출석명단 ${k}/${n}명` : '';
   $('net').innerHTML = (online === false ? '<i class="dot no"></i>' : online ? '<i class="dot"></i>' : '') + (queue.length ? `출결DB로 보내는 중 ${queue.length}건` : online === false ? '출결DB 연결 끊김' : online ? '출결DB 연결됨' : ''); $('net').className = online === false ? 'off' : 'mute';
   if (admin) draw(); wheel(); ready();
@@ -187,7 +203,7 @@ function frame(b) { // 얼굴을 따라다니는 네모 (영상은 화면에 꽉
   x.left = W - (ox + (b.x + b.width / 2) * k) + 'px'; x.top = oy + (b.y + b.height * .46) * k + 'px'; x.width = b.width * k * 1.2 + 'px'; x.height = b.height * k * 1.3 + 'px';
 }
 function shot(size, b) { const v = $('cam'); if (!stream?.active || !v.videoWidth) return ''; const c = document.createElement('canvas'), s = b ? Math.max(b.width, b.height) * 1.35 : 0; c.width = size; c.height = b ? size : Math.round(size * v.videoHeight / v.videoWidth); b ? c.getContext('2d').drawImage(v, b.x + b.width / 2 - s / 2, b.y + b.height / 2 - s / 2, s, s, 0, 0, size, size) : c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .75); }
-async function result(s, name, m, time, pic, voice) { say(s, m); $('face').hidden = !pic; $('card').classList.toggle('nopic', !pic); if (pic) $('face').src = pic; $('cname').textContent = name; $('cmsg').textContent = m; $('ctime').textContent = time; $('card').hidden = false; if (voice) speak(voice); await wait(2600); $('card').hidden = true; $('face').removeAttribute('src'); idle(); }
+async function result(s, name, m, time, pic, voice) { say(s, m); $('face').hidden = !pic; $('card').classList.toggle('nopic', !pic); if (pic) $('face').src = pic; $('cname').textContent = name; $('cmsg').textContent = m; $('ctime').textContent = time; $('card').hidden = false; if (voice) speak(voice, 620); await wait(2600); $('card').hidden = true; $('face').removeAttribute('src'); idle(); }
 
 async function loop() {
   let cand = null, hits = 0, miss = 0, gone = 0, done = null, warned = false;
@@ -198,13 +214,13 @@ async function loop() {
     gone = 0; frame(f.box);
     if (!f.near) { cand = null; hits = 0; if (!done) say('idle', '조금 더 가까이 와 주세요'); continue; }
     const no = match(f.desc); if (no && no === done) continue;
-    if (!no) { cand = null; hits = 0; if (++miss === 12 && vkey && Date.now() - pulled > 60000) { say('idle', '등록된 얼굴을 찾고 있습니다'); if (await vaultPull()) { miss = 0; continue; } } if (miss >= 12) { done = null; say('bad', '얼굴이 등록되지 않았거나 기기가 변경되어 안면인식정보가 없습니다', '핸드폰 출석을 해 주기 바랍니다. 마스크나 모자를 썼다면 벗고 다시 봐 주세요.'); if (!warned) { warned = true; beep(220); speak('안면인식정보가 없습니다. 핸드폰 출석을 해 주기 바랍니다.'); } } else if (!done) say('idle', '얼굴을 확인하고 있습니다'); continue; }
+    if (!no) { cand = null; hits = 0; if (++miss === 12 && vkey && Date.now() - pulled > 60000) { say('idle', '등록된 얼굴을 찾고 있습니다'); if (await vaultPull()) { miss = 0; continue; } } if (miss >= 12) { done = null; say('bad', '얼굴이 등록되지 않았거나 기기가 변경되어 안면인식정보가 없습니다', '핸드폰 출석을 해 주기 바랍니다. 마스크나 모자를 썼다면 벗고 다시 봐 주세요.'); if (!warned) { warned = true; sound('no'); speak('안면인식정보가 없습니다. 핸드폰 출석을 해 주기 바랍니다.', 750); } } else if (!done) say('idle', '얼굴을 확인하고 있습니다'); continue; }
     hits = no === cand ? hits + 1 : 1; cand = no; if (hits < 3) { if (miss < 12) say('idle', '얼굴을 확인하고 있습니다'); continue; }
     miss = 0; const pic = shot(240, f.box), name = students.get(no).name;
     try {
       const { rec, old } = await record(no, 'face');
-      if (rec) { beep(660, 880); await result(rec.status === '지각' ? 'late' : 'ok', name, rec.status === '지각' ? '지각으로 기록되었습니다' : '출석 인증되었습니다', rec.time, pic, rec.status === '지각' ? '지각입니다.' : '인증되었습니다.'); }
-      else await result(old.pending ? 'temp' : 'ok', name, old.pending ? '임시 출결 상태입니다. 선생님 확인을 기다려 주세요' : `오늘은 이미 ${old.status} 처리되었습니다`, old.time || '', pic);
+      if (rec) { sound(rec.status === '지각' ? 'late' : 'ok'); await result(rec.status === '지각' ? 'late' : 'ok', name, rec.status === '지각' ? '지각으로 기록되었습니다' : '출석 인증되었습니다', rec.time, pic, rec.status === '지각' ? '지각입니다.' : '인증되었습니다.'); }
+      else { sound('again'); await result(old.pending ? 'temp' : 'ok', name, old.pending ? '임시 출결 상태입니다. 선생님 확인을 기다려 주세요' : `오늘은 이미 ${old.status} 처리되었습니다`, old.time || '', pic, '이미 출결하셨습니다.'); }
       done = no;
     } catch (e) { console.warn(e); say('bad', '기록하지 못했습니다', '태블릿 저장 공간을 확인해 주세요.'); await wait(3000); }
     cand = null; hits = 0;
@@ -224,7 +240,7 @@ async function begin() { if (opening) return; opening = true; camErr = ''; ready
 const asApp = () => ['fullscreen', 'standalone'].some(m => matchMedia(`(display-mode:${m})`).matches), wide = () => { if (!document.fullscreenElement) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); };
 addEventListener('click', () => { if (matchMedia('(pointer:coarse)').matches && !admin && !asApp()) wide(); });
 let inst = null; addEventListener('beforeinstallprompt', e => { e.preventDefault(); inst = e; document.querySelectorAll('.inst').forEach(b => b.hidden = false); });
-addEventListener('appinstalled', () => { inst = null; document.querySelectorAll('.inst').forEach(b => b.hidden = true); toast('설치했습니다. 홈 화면의 ‘얼굴출결’ 아이콘으로 열면 앱처럼 전체 화면으로 나옵니다.'); });
+addEventListener('appinstalled', () => { inst = null; document.querySelectorAll('.inst').forEach(b => b.hidden = true); toast('설치했습니다. 홈 화면의 ‘안면출결’ 아이콘으로 열면 앱처럼 전체 화면으로 나옵니다.'); });
 document.querySelectorAll('.inst').forEach(b => b.onclick = async () => { if (!inst) return; const e = inst; inst = null; e.prompt(); await e.userChoice.catch(() => {}); document.querySelectorAll('.inst').forEach(x => x.hidden = true); });
 $('go').onclick = () => { if (matchMedia('(pointer:coarse)').matches) wide(); begin(); };
 
@@ -240,7 +256,7 @@ function blocked() { const s = Math.ceil((pad.until - Date.now()) / 1000); if (s
 const mask = n => n.length < 3 ? n[0] + '*' : n[0] + '*'.repeat(n.length - 2) + n.at(-1);
 function find() {
   if (blocked()) return; const hit = [...students.values()].filter(s => s.phone === '010' + pad.v);
-  if (hit.length !== 1) { pad.v = ''; show(); $('padmsg').textContent = hit.length ? '두 학생이 같은 번호로 등록되어 있습니다. 선생님께 말씀드려 주세요.' : '등록되지 않은 번호입니다. 다시 눌러 주세요.'; if (++pad.fail >= 5) { pad.fail = 0; pad.until = Date.now() + 30000; blocked(); } return; }
+  if (hit.length !== 1) { sound('err'); pad.v = ''; show(); $('padmsg').textContent = hit.length ? '두 학생이 같은 번호로 등록되어 있습니다. 선생님께 말씀드려 주세요.' : '등록되지 않은 번호입니다. 다시 눌러 주세요.'; if (++pad.fail >= 5) { pad.fail = 0; pad.until = Date.now() + 30000; blocked(); } return; }
   pad.no = hit[0].no; $('padin').hidden = true; $('who').hidden = false; $('who').textContent = `${mask(hit[0].name)}${hit[0].cls ? ' · ' + hit[0].cls : ''}`; $('padmsg').textContent = '본인이 맞나요?' + (stream?.active ? ' 선생님 확인용 사진 1장이 저장됩니다.' : ''); $('padno').textContent = '아니에요'; $('padyes').textContent = '네, 저예요'; $('padyes').hidden = false;
 }
 $('padno').onclick = () => $('pad').close();
@@ -250,14 +266,14 @@ $('padyes').onclick = async () => {
   try {
     if (pad.mode === 'phone') {
       const no = pad.no, pic = shot(480); pad.fail = 0; const { rec, old } = await record(no, 'phone'); if (rec && pic) await lockPut('photos', today + '_' + no, pic).catch(console.warn);
-      hold++; $('pad').close(); if (rec) beep(660, 880); const need = !hasFace(no), get = need ? vaultPull(0, no) : null;
-      await result(old && !old.pending ? 'ok' : 'temp', students.get(no)?.name ?? '', rec ? `임시 ${rec.status}으로 등록되었습니다` : old.pending ? '오늘은 이미 임시 출결로 등록되어 있습니다' : `오늘은 이미 ${old.status} 처리되었습니다`, (rec || old).time || '', pic, rec ? '임시 출결로 등록되었습니다.' : '');
+      hold++; $('pad').close(); sound(rec ? rec.status === '지각' ? 'late' : 'ok' : 'again'); const need = !hasFace(no), get = need ? vaultPull(0, no) : null;
+      await result(old && !old.pending ? 'ok' : 'temp', students.get(no)?.name ?? '', rec ? `임시 ${rec.status}으로 등록되었습니다` : old.pending ? '오늘은 이미 임시 출결로 등록되어 있습니다' : `오늘은 이미 ${old.status} 처리되었습니다`, (rec || old).time || '', pic, rec ? '임시 출결로 등록되었습니다.' : '이미 출결하셨습니다.');
       // 이 태블릿에 얼굴이 없던 학생: 보관함에 있으면 그 학생 얼굴만 내려받아 다음부터 얼굴로 출석하게 한다
       if (need) { await Promise.race([get, wait(6000)]); const y = hasFace(no); await result(y ? 'ok' : 'temp', students.get(no)?.name ?? '', y ? '얼굴 정보를 불러왔습니다. 다음부터는 얼굴로 출석할 수 있습니다' : '저장된 얼굴이 없습니다. 선생님께 얼굴 등록을 말씀해 주세요', '', '', y ? '다음부터는 얼굴로 출석할 수 있습니다.' : ''); }
       hold = Math.max(0, hold - 1);
-    } else if (pad.mode === 'course') { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; const j = await call('courses', { pin: p }); await pickCourse(p, j);
-    } else { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; const j = await call('pin', { pin: p }); pin = p; me = { role: j.role || 'admin', name: j.name || '', v: !!j.role }; $('pad').close(); enter(); if (me.role !== 'guest') linkMine(p); }
-  } catch (e) { pad.v = ''; show(); $('padmsg').textContent = why(e); } finally { $('padyes').disabled = false; }
+    } else if (pad.mode === 'course') { const p = pad.v; waiting($('padmsg'), '접속 중입니다'); const j = await call('courses', { pin: p }); await pickCourse(p, j);
+    } else { const p = pad.v; waiting($('padmsg'), '접속 중입니다'); const j = await call('pin', { pin: p }); pin = p; me = { role: j.role || 'admin', name: j.name || '', v: !!j.role }; $('pad').close(); enter(); if (me.role !== 'guest') linkMine(p); }
+  } catch (e) { pad.v = ''; show(); $('padmsg').textContent = why(e); sound('err'); } finally { $('padyes').disabled = false; }
 };
 $('byphone').onclick = () => loaded ? openPad('phone') : toast('아직 학생 명단을 불러오지 못했습니다.'); $('teacher').onclick = $('go2').onclick = () => openPad('pin');
 
@@ -281,7 +297,7 @@ async function pickCourse(p, j) {
 }
 async function joinCourse(p, L, ment = '') { // ment가 있으면 수업이 하나뿐이어도 직접 고르게 한다
   hold++; const was = cur(); try {
-    const k = L.length === 1 && !ment ? L[0] : await choose(L, ment); if (!k) return; if (k.none) { keep('course', { id: '-', date: today }); if (queue.length) await sync().catch(() => {}); paint(); const l = was ? recsOf(was.id) : []; if (l.length) await moveRecs(p, null, l, was); toast('미지정으로 출결을 받습니다. 다른 선생님이 [미지정 출결]에서 가져갈 수 있습니다.'); return; } keep('course', { id: k.id, date: today }); const mate = await whoTeaches(p, k); if (queue.length) await sync().catch(() => {}); paint();
+    const k = L.length === 1 && !ment ? L[0] : await choose(L, ment); if (!k) return; if (k.none) { keep('course', { id: '-', date: today }); if (queue.length) await sync().catch(() => {}); paint(); const l = was ? recsOf(was.id) : []; if (l.length) await moveRecs(p, null, l, was); toast('미지정으로 출결을 받습니다. 다른 선생님이 [미지정 출결]에서 가져갈 수 있습니다.'); return; } keep('course', { id: k.id, date: today }); toast('수업을 연결하고 있습니다.'); const mate = await whoTeaches(p, k); if (queue.length) await sync().catch(() => {}); paint();
     const from = was && was.id !== k.id ? was : null, l = from ? recsOf(from.id) : []; if (l.length) await moveRecs(p, k, l, from); const n = recsOf(''); if (n.length) await moveRecs(p, k, n, null);
     toast(`‘${k.title}’ 수업으로 출결을 받습니다.${mate && k.teachers.length > 1 ? ` 오늘 수업: ${mate} 선생님` : ''}`);
   } catch (e) { toast(why(e)); } finally { hold = Math.max(0, hold - 1); paint(); }
@@ -301,7 +317,7 @@ function moveRecs(p, k, L, from) {
   return new Promise(done => { $('mvd').onclose = () => done(); $('mvc').onclick = () => $('mvd').close(); $('mvg').onclick = async () => { const nos = sel(); $('mvg').disabled = true; $('mvm').textContent = '옮기고 있습니다.'; try { const j = await call('looseSet', !k ? { pin: p, date: today, dev, course: from.id, nos, back: true } : { pin: p, date: today, dev, from: from?.id || '', course: k.id, nos, join: !$('mvjl').hidden && $('mvj').checked }); await sync().catch(() => {}); $('mvd').close(); toast(`${j.n}명의 출결을 ${k ? `‘${k.title}’ 수업으로 옮겼습니다.` : '미지정으로 돌렸습니다.'}`); } catch (e) { $('mvm').textContent = why(e); $('mvg').disabled = false; } }; });
 }
 const wk = k => k.week ? `${[...k.week].join('·')}요일 · ` : '', md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
-function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '넘어가기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join('') + (cur() ? '<button data-c="-" style="min-height:64px;font-size:20px;border-style:dashed">미지정<br><small style="font-weight:400;font-size:15px;pointer-events:none">수업을 정하지 않습니다. 다른 선생님이 출결을 가져갈 수 있습니다.</small></button>' : ''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(i === '-' ? { none: true } : L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
+function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '넘어가기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join('') + (cur() ? '<button data-c="-" style="min-height:64px;font-size:20px;border-style:dashed">미지정<br><small style="font-weight:400;font-size:15px;pointer-events:none">수업을 선택하지 않은 상태로 출결을 관리합니다.</small></button>' : ''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(i === '-' ? { none: true } : L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
 
 // ───────── 선생님 메뉴
 let tab = 'face', me = { role: 'admin', name: '' }, dayF = null;
@@ -532,7 +548,7 @@ async function capture() {
       await wait(90); touched = Date.now(); let f; try { f = await readFace($('ecam')); } catch (e) { console.warn(e); await wait(600); continue; } if (!live()) return;
       const h = !f ? '얼굴이 보이지 않습니다. 마스크를 벗고 화면을 봐 주세요.' : f.n > 1 ? '한 명만 화면에 나오게 해 주세요.' : !f.near ? '조금 더 가까이 와 주세요.' : f.score < .6 ? '조금 더 밝은 곳에서 봐 주세요.' : got[0] && dist(got[0], f.desc) > .55 ? '고개를 너무 돌렸습니다. 정면에 가깝게 봐 주세요.' : ''; tell(h || p); ok = h ? 0 : ok + 1; last = f?.desc;
     }
-    if (!live()) return; got.push(last); dots(); beep(880);
+    if (!live()) return; got.push(last); dots(); sound('step');
   }
   if (!live()) return; const twin = rank(got[0], me.no)[0];
   if (twin && twin[1] < .42 && !await ask('이미 등록된 학생과 비슷합니다', `${students.get(twin[0]).name} 학생의 얼굴과 아주 비슷합니다. 같은 사람을 두 번 등록하는 것은 아닌지 확인해 주세요.`, '그래도 등록')) { if (live()) { tell('등록하지 않았습니다.'); $('again').hidden = false; } return; } if (!live()) return;
@@ -544,11 +560,11 @@ async function capture() {
 // ───────── 시작
 // PIN이 맞으면 연결 코드를 받아 이 태블릿에 저장한다. 한 번 로그인하면 다시 묻지 않는다.
 function logout() { link = null; loaded = running = false; localStorage.removeItem('fa-link'); $('smsg').textContent = REASON.key; }
-const tell = (m, busy) => { $('lmsg').textContent = m; $('lgo').disabled = !!busy; $('lgo').textContent = busy ? '확인 중…' : '로그인'; };
+const tell = (m, busy) => { $('lmsg').textContent = m; $('lgo').disabled = !!busy; $('lgo').textContent = busy ? '접속 중' : '로그인'; };
 $('link').onsubmit = async e => {
   e.preventDefault(); $('lpin').blur(); // 화면 키보드를 내려 안내가 가려지지 않게 한다
   const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return tell('PIN은 숫자 4~8자리입니다.');
-  tell('확인하고 있습니다.', true);
+  tell('', true); waiting($('lmsg'), '접속 중입니다');
   try { const j = await call('login', { pin: p, dev, trust: conf('trust') || '', reg: $('lreg').value.trim() }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); if (j.trust) keep('trust', j.trust); $('lpin').value = $('lreg').value = ''; $('lregl').hidden = true; tell('');
     if (j.role === 'guest' && await ask('선생님으로 등록할까요?', '이름과 본인 PIN을 등록하면 다음부터 본인 핸드폰 번호로 들어갑니다. 출결만 받을 때는 취소를 눌러도 됩니다.', '등록하기')) { pin = p; me = { role: 'guest', name: '' }; asked = true; enter(); }
     else (async () => {

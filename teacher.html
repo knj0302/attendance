@@ -66,7 +66,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v23"></script><script src="hwpx-tpl.js?v=26.12.30v23"></script><script src="docs.js?v=26.12.30v23"></script><script src="curri.js?v=26.12.30v23"></script><script src="course.js?v=26.12.30v23"></script>
+<script src="config.js?v=26.12.30v24"></script><script src="hwpx-tpl.js?v=26.12.30v24"></script><script src="docs.js?v=26.12.30v24"></script><script src="curri.js?v=26.12.30v24"></script><script src="course.js?v=26.12.30v24"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
@@ -120,7 +120,7 @@ async function enter() { const first = ses.role === 'admin' && !ses.name && !ses
   const j = await call('sync'); $('login').hidden = true; $('app').hidden = false; take(j); go('day'); }
 $('lf').onsubmit = async e => {
   e.preventDefault(); $('lpin').blur(); const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return $('lmsg').textContent = 'PIN은 숫자 4~8자리입니다.';
-  $('lgo').disabled = true; $('lgo').textContent = '확인 중…'; $('lmsg').textContent = '';
+  $('lgo').disabled = true; $('lgo').textContent = '접속 중'; $('lmsg').innerHTML = '접속 중입니다<span aria-hidden="true" style="display:inline-block;width:1.1em;text-align:left">.</span>'; { const d = $('lmsg').lastChild; let n = 1; const t = setInterval(() => { if (!d.isConnected || !d.offsetParent) return clearInterval(t); n = n % 3 + 1; d.textContent = '.'.repeat(n); }, 420); }
   try { ses = null; const j = await call('login', { pin: p, dev: D.id, trust: D.trust, reg: $('lreg').value.trim() }); ses = { key: j.key, pin: p, role: j.role || 'admin', name: j.name || '', v: !!j.role }; if (j.trust) { D.trust = j.trust; try { localStorage.setItem('ft-dev', JSON.stringify(D)); } catch {} } $('lreg').value = ''; $('lregl').hidden = true; await enter(); sessionStorage.setItem('ft', JSON.stringify(ses)); $('lpin').value = ''; touched = Date.now(); } catch (x) { ses = null; if (x.code === 'newdev') $('lregl').hidden = false; $('lmsg').textContent = why(x); }
   $('lgo').disabled = false; $('lgo').textContent = '로그인';
 };
