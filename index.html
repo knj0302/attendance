@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
-<meta name="version" content="26.12.30v21"><title>얼굴인식 출결</title>
+<meta name="version" content="26.12.30v22"><title>안면인식 출결시스템</title>
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png">
 <style>
 :root{color-scheme:dark;--night:#07142b;--panel:#0c1f40;--sky:#39c6ff;--ok:#1fb56b;--late:#ff9d2e;--temp:#ffd43b;--bad:#f0474f;--line:#2a4370;--mute:#a9bbdc}
@@ -108,7 +108,7 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
     <div id="foot" role="status" aria-live="polite"><p id="msg"></p><p id="sub"></p></div>
     <div id="card" role="status" aria-live="assertive" hidden><img id="face" alt=""><div><p id="cname"></p><p id="cmsg"></p></div><p id="ctime" class="num"></p></div>
   </section>
-  <section id="side"><div id="fx" aria-hidden="true"><i></i><i></i></div><div id="hd"><div><h1 id="school">얼굴인식 출결</h1><p id="date" class="mute"></p></div><div id="clock" class="num">--:--:--</div></div>
+  <section id="side"><div id="fx" aria-hidden="true"><i></i><i></i></div><div id="hd"><div><h1 id="school">안면인식 출결시스템</h1><p id="date" class="mute"></p></div><div id="clock" class="num">--:--:--</div></div>
     <button id="cpin" hidden></button>
     <div class="sum"><p id="count" class="num"></p><p id="net"></p></div>
     <div id="wheel"><div id="drum" tabindex="0" role="list" aria-label="오늘 출결한 학생"></div><p id="none">아직 출결한 학생이 없습니다</p></div>
@@ -160,5 +160,5 @@ dialog::backdrop{background:#030a18cc}dialog h2{font-size:25px;margin-bottom:8px
 function showErr(t) { const m = document.getElementById('lmsg'), s = document.getElementById('smsg'), x = '화면에 오류가 났습니다. 새로고침해 주세요. 계속되면 크롬을 업데이트해 주세요. (' + t + ')'; if (m) m.textContent = x; if (s) s.textContent = x; }
 addEventListener('error', e => { if (e.message) showErr(e.message); }); addEventListener('unhandledrejection', e => console.warn(e.reason));
 </script>
-<script src="face-api.js"></script><script src="config.js?v=26.12.30v21"></script><script src="hwpx-tpl.js?v=26.12.30v21"></script><script src="docs.js?v=26.12.30v21"></script><script src="curri.js?v=26.12.30v21"></script><script src="course.js?v=26.12.30v21"></script><script src="app.js?v=26.12.30v21"></script>
+<script src="face-api.js"></script><script src="config.js?v=26.12.30v22"></script><script src="hwpx-tpl.js?v=26.12.30v22"></script><script src="docs.js?v=26.12.30v22"></script><script src="curri.js?v=26.12.30v22"></script><script src="course.js?v=26.12.30v22"></script><script src="app.js?v=26.12.30v22"></script>
 </body></html>

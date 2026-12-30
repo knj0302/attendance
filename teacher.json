@@ -1,1 +1,22 @@
-{"name":"방과후 출결 (선생님)","short_name":"출결확인","id":"./teacher.html","start_url":"./teacher.html","scope":"./teacher.html","display":"standalone","background_color":"#f2f5fa","theme_color":"#0c1f40","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"}]}
+{
+  "name": "안면인식 출결시스템 (선생님)",
+  "short_name": "안면출결 선생님",
+  "id": "./teacher.html",
+  "start_url": "./teacher.html",
+  "scope": "./teacher.html",
+  "display": "standalone",
+  "background_color": "#f2f5fa",
+  "theme_color": "#0c1f40",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
