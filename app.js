@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v22'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v23'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -47,6 +47,8 @@ let courses = [], asked = false;
 keep('course', null); // 프로그램을 새로 켜면 앞서 쓰던 선생님의 수업을 지우고 PIN부터 다시 받는다
 // 선생님이 오늘 고른 수업은 정한 요일이 아니어도 그대로 쓴다
 const cur = () => { const c = conf('course'); return c && c.date === today && courses.find(k => k.id === c.id) || null; };
+// 선생님이 일부러 ‘미지정’을 고른 상태. 이때 받은 출결은 수강생이라도 강좌에 넣지 않는다
+const unset = () => { const c = conf('course'); return c?.id === '-' && c.date === today; };
 const cidOf = no => recOf(no)?.cid ?? students.get(no)?.cid ?? '';
 const loose = () => Object.values(server).filter(r => !r.cid && r.dev === dev).length + queue.filter(q => dayOf(new Date(q.at)) === today && !server[q.no] && !students.get(q.no)?.aid && !q.course).length;
 const members = () => { const l = [...students.values()], c = cur(); if (!courses.length) return l; const m = l.filter(s => c ? cidOf(s.no) === c.id || s.cid === c.id || !recOf(s.no) && s.aid === c.id : s.cid || recOf(s.no)); return m.length ? m : l; };
@@ -74,7 +76,7 @@ const lim = (d = today) => cfg.late?.[d] || { t: ['16:00', '17:00', '16:00', '16
 const judge = (t, no) => t > (students.get(no)?.late || !students.get(no)?.cid && cur()?.late || lim().t) ? '지각' : '출석';
 async function record(no, method) {
   const old = recOf(no); if (old) return { old };
-  const d = new Date(), it = { id: crypto.randomUUID(), no, method, at: d.getTime(), dev, course: cur()?.id || '' };
+  const d = new Date(), it = { id: crypto.randomUUID(), no, method, at: d.getTime(), dev, course: cur()?.id || (unset() ? '-' : '') };
   await box.put('queue', it.id, it); queue.push(it); paint(); sync().catch(() => {});
   return { rec: { time: timeOf(d), status: judge(timeOf(d), no), pending: method === 'phone' } };
 }
@@ -95,7 +97,7 @@ function beep(...f) { buzz(f[0] < 300 ? [120, 80, 120] : f.length > 1 ? 90 : 45)
 function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
 function paint() {
   $('school').innerHTML = `${esc(cfg.school)} <span class="ver">(${VER})</span>`; const mb = members(), n = mb.length, k = mb.filter(s => { const r = recOf(s.no); return r && !OUT.includes(r.status); }).length, lo = loaded && courses.length ? loose() : 0;
-  $('cpin').hidden = !loaded; $('cpin').className = cur() ? 'set' : ''; $('cpin').innerHTML = `<span>수업명 : <b>${cur() ? `${esc(cur().title)}<wbr>(${esc(conf('course').t || cur().teachers.join('·'))}선생님)` : '미확인'}</b></span><small>${cur() ? '눌러서 바꾸기' : `눌러서 선생님 PIN 입력${lo ? ` · 미확인 출결 ${lo}건` : ''}`}</small>`;
+  $('cpin').hidden = !loaded; $('cpin').className = cur() ? 'set' : ''; $('cpin').innerHTML = `<span>수업명 : <b>${cur() ? `${esc(cur().title)}<wbr>(${esc(conf('course').t || cur().teachers.join('·'))}선생님)` : unset() ? '미지정' : '미확인'}</b></span><small>${cur() ? '눌러서 바꾸기' : `눌러서 선생님 PIN 입력${lo ? ` · 미확인 출결 ${lo}건` : ''}`}</small>`;
   $('count').textContent = loaded ? `오늘 출석명단 ${k}/${n}명` : '';
   $('net').innerHTML = (online === false ? '<i class="dot no"></i>' : online ? '<i class="dot"></i>' : '') + (queue.length ? `출결DB로 보내는 중 ${queue.length}건` : online === false ? '출결DB 연결 끊김' : online ? '출결DB 연결됨' : ''); $('net').className = online === false ? 'off' : 'mute';
   if (admin) draw(); wheel(); ready();
@@ -273,13 +275,13 @@ const NOPLAN = '현재 계획된 수업이 없습니다. 수업을 직접 선택
 const own = j => { const M = j.courses.map(k => ({ ...k, on: k.days.some(d => d.d === today) })), mine = M.filter(k => j.name && k.teachers.includes(j.name)), far = k => k.on ? -1 : k.from <= today && today <= k.to ? 0 : Math.min(Math.abs(Date.parse(k.from) - Date.parse(today)), Math.abs(Date.parse(k.to) - Date.parse(today))); return (j.role === 'admin' && !mine.length ? M : mine).sort((a, b) => far(a) - far(b)); };
 async function pickCourse(p, j) {
   const M = own(j), T = M.filter(k => k.on);
-  if (!M.length) { pad.v = ''; show(); $('padmsg').textContent = `${j.name ? j.name + ' 선생님의 ' : ''}등록된 수업이 없습니다. [선생님 메뉴] → [강좌·서류]에서 만들거나 넘어가 주세요.`; return; }
+  if (!M.length && !cur()) { pad.v = ''; show(); $('padmsg').textContent = `${j.name ? j.name + ' 선생님의 ' : ''}등록된 수업이 없습니다. [선생님 메뉴] → [강좌·서류]에서 만들거나 넘어가 주세요.`; return; }
   // 이미 수업이 연결되어 있는데 다시 눌렀다면 바꾸려는 것이므로 모두 보여 준다
   const change = !!cur(); $('pad').close(); return change ? joinCourse(p, M, '바꿀 수업을 선택해 주세요.') : T.length ? joinCourse(p, T) : joinCourse(p, M, NOPLAN);
 }
 async function joinCourse(p, L, ment = '') { // ment가 있으면 수업이 하나뿐이어도 직접 고르게 한다
   hold++; const was = cur(); try {
-    const k = L.length === 1 && !ment ? L[0] : await choose(L, ment); if (!k) return; keep('course', { id: k.id, date: today }); const mate = await whoTeaches(p, k); if (queue.length) await sync().catch(() => {}); paint();
+    const k = L.length === 1 && !ment ? L[0] : await choose(L, ment); if (!k) return; if (k.none) { keep('course', { id: '-', date: today }); if (queue.length) await sync().catch(() => {}); paint(); const l = was ? recsOf(was.id) : []; if (l.length) await moveRecs(p, null, l, was); toast('미지정으로 출결을 받습니다. 다른 선생님이 [미지정 출결]에서 가져갈 수 있습니다.'); return; } keep('course', { id: k.id, date: today }); const mate = await whoTeaches(p, k); if (queue.length) await sync().catch(() => {}); paint();
     const from = was && was.id !== k.id ? was : null, l = from ? recsOf(from.id) : []; if (l.length) await moveRecs(p, k, l, from); const n = recsOf(''); if (n.length) await moveRecs(p, k, n, null);
     toast(`‘${k.title}’ 수업으로 출결을 받습니다.${mate && k.teachers.length > 1 ? ` 오늘 수업: ${mate} 선생님` : ''}`);
   } catch (e) { toast(why(e)); } finally { hold = Math.max(0, hold - 1); paint(); }
@@ -292,22 +294,22 @@ async function whoTeaches(p, k) {
 const recsOf = cid => Object.entries(server).filter(([, r]) => (r.cid || '') === cid && r.dev === dev).map(([no, r]) => ({ no, ...r })).sort((a, b) => (a.sec || a.time || '').localeCompare(b.sec || b.time || ''));
 /** 수업을 바꾸면 앞 수업으로 받은 학생을 보여 주고, 함께 옮길 학생을 고르게 한다. 앞뒤로 이어지는 다른 수업일 수도 있으므로 처음에는 아무도 고르지 않는다. 미확인 출결은 모두 고른 채로 보여 준다 */
 function moveRecs(p, k, L, from) {
-  const inn = no => !!k.roster?.includes(no); $('mvt').textContent = from ? '함께 옮길 학생을 선택해 주세요' : '미확인 출결을 옮길까요?'; $('mvx').textContent = `${from ? `오늘 ‘${from.title}’ 수업으로` : '오늘 수업을 고르지 않고'} 출결한 학생입니다. 고른 학생의 출결을 ‘${k.title}’ 수업으로 옮깁니다.`; $('mvm').textContent = '';
-  $('mvl').innerHTML = L.map(r => `<label><input type="checkbox" value="${esc(r.no)}"${from ? '' : ' checked'}><span>${esc(students.get(r.no)?.name || r.no)}<br><span class="mute" style="font-size:14px">${esc(r.time)} ${esc(r.status)}${inn(r.no) ? '' : ' · 수강생 아님'}</span></span></label>`).join('');
+  const inn = no => !k || !!k.roster?.includes(no); $('mvt').textContent = from ? '함께 옮길 학생을 선택해 주세요' : '미확인 출결을 옮길까요?'; $('mvx').textContent = `${from ? `오늘 ‘${from.title}’ 수업으로` : '오늘 수업을 고르지 않고'} 출결한 학생입니다. 고른 학생의 출결을 ${k ? `‘${k.title}’ 수업으로 옮깁니다.` : '미지정으로 돌립니다. 다른 선생님이 가져갈 수 있습니다.'}`; $('mvm').textContent = '';
+  $('mvl').innerHTML = L.map(r => `<label><input type="checkbox" value="${esc(r.no)}"${from && k ? '' : ' checked'}><span>${esc(students.get(r.no)?.name || r.no)}<br><span class="mute" style="font-size:14px">${esc(r.time)} ${esc(r.status)}${inn(r.no) ? '' : ' · 수강생 아님'}</span></span></label>`).join('');
   const box = () => [...$('mvl').querySelectorAll('input')], sel = () => box().filter(x => x.checked).map(x => x.value), tip = () => { const l = sel(), out = l.filter(n => !inn(n)).length; $('mvg').textContent = l.length ? `${l.length}명 옮기기` : '학생을 선택해 주세요'; $('mvg').disabled = !l.length; $('mvjl').hidden = !out; $('mvjt').textContent = `수강생이 아닌 ${out}명은 이 수업의 수강생으로도 추가`; };
   $('mvj').checked = true; $('mvl').onchange = tip; $('mva').onclick = () => { box().forEach(x => x.checked = true); tip(); }; $('mvn').onclick = () => { box().forEach(x => x.checked = false); tip(); }; tip(); $('mvd').showModal();
-  return new Promise(done => { $('mvd').onclose = () => done(); $('mvc').onclick = () => $('mvd').close(); $('mvg').onclick = async () => { const nos = sel(); $('mvg').disabled = true; $('mvm').textContent = '옮기고 있습니다.'; try { const j = await call('looseSet', { pin: p, date: today, dev, from: from?.id || '', course: k.id, nos, join: !$('mvjl').hidden && $('mvj').checked }); await sync().catch(() => {}); $('mvd').close(); toast(`${j.n}명의 출결을 ‘${k.title}’ 수업으로 옮겼습니다.`); } catch (e) { $('mvm').textContent = why(e); $('mvg').disabled = false; } }; });
+  return new Promise(done => { $('mvd').onclose = () => done(); $('mvc').onclick = () => $('mvd').close(); $('mvg').onclick = async () => { const nos = sel(); $('mvg').disabled = true; $('mvm').textContent = '옮기고 있습니다.'; try { const j = await call('looseSet', !k ? { pin: p, date: today, dev, course: from.id, nos, back: true } : { pin: p, date: today, dev, from: from?.id || '', course: k.id, nos, join: !$('mvjl').hidden && $('mvj').checked }); await sync().catch(() => {}); $('mvd').close(); toast(`${j.n}명의 출결을 ${k ? `‘${k.title}’ 수업으로 옮겼습니다.` : '미지정으로 돌렸습니다.'}`); } catch (e) { $('mvm').textContent = why(e); $('mvg').disabled = false; } }; });
 }
 const wk = k => k.week ? `${[...k.week].join('·')}요일 · ` : '', md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
-function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '넘어가기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join(''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
+function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '넘어가기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join('') + (cur() ? '<button data-c="-" style="min-height:64px;font-size:20px;border-style:dashed">미지정<br><small style="font-weight:400;font-size:15px;pointer-events:none">수업을 정하지 않습니다. 다른 선생님이 출결을 가져갈 수 있습니다.</small></button>' : ''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(i === '-' ? { none: true } : L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
 
 // ───────── 선생님 메뉴
 let tab = 'face', me = { role: 'admin', name: '' }, dayF = null;
 const api = { call: (a, b) => call(a, { pin, ...b }), why, toast, ask, students: () => [...students.values()], changed: () => sync().catch(() => {}), me: () => me.name };
 function regist(first) { $('tabs').hidden = true; document.querySelectorAll('#admin>section').forEach(s => s.hidden = true); $('p-course').hidden = false; CourseUI.register($('p-course'), { ...api, done: (p, j) => { pin = p || pin; me = j; toast(`${j.name} 선생님으로 등록했습니다. 다음부터 본인 PIN으로 로그인하세요.`); enter(true); }, later: () => { me.later = true; enter(true); } }, first); }
-function enter(on) { if (!on) hold++; admin = true; $('kiosk').hidden = true; $('admin').hidden = false; $('mename').textContent = me.role === 'guest' ? '미등록 선생님' : me.name ? `${me.name} 선생님` : ''; if (me.role === 'guest') return regist(); if (me.role === 'admin' && !me.name && !me.later && me.v) return regist(true); $('tabs').hidden = false; $('tstaff').hidden = me.role !== 'admin' || !me.name; go('face'); vinfo(); sync().catch(() => {}).then(() => vkey ? vaultSync() : offerVault()).catch(() => {}); }
-function leave() { if (!admin) return; admin = false; pin = ''; $('p-course').replaceChildren(); $('p-staff').replaceChildren(); $('p-cal').replaceChildren(); $('p-loose').replaceChildren(); papers = null; $('pdfv').replaceChildren(); $('pdfv').hidden = $('docview').hidden = true; $('docview').srcdoc = ''; hold = Math.max(0, hold - 1); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('admin').hidden = true; $('kiosk').hidden = false; $('cam').play().catch(() => {}); ready(); if (running) idle(); }
-$('back').onclick = leave; function go(t, o) { tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.t === t); $('p-' + b.dataset.t).hidden = b.dataset.t !== t; }); if (t !== 'course') $('p-course').replaceChildren(); if (t !== 'staff') $('p-staff').replaceChildren(); if (t !== 'cal') $('p-cal').replaceChildren(); if (t !== 'loose') $('p-loose').replaceChildren(); t === 'doc' ? openDoc() : t === 'course' ? CourseUI.mount($('p-course'), api, o) : t === 'staff' ? CourseUI.staff($('p-staff'), api) : t === 'cal' ? CourseUI.calendar($('p-cal'), api) : t === 'loose' ? CourseUI.loose($('p-loose'), api, { dev }) : draw(); } $('tabs').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
+function enter(on) { if (!on) hold++; admin = true; $('kiosk').hidden = true; $('admin').hidden = false; $('mename').textContent = me.role === 'guest' ? '미등록 선생님' : me.name ? `${me.name} 선생님` : ''; if (me.role === 'guest') return regist(); if (me.role === 'admin' && !me.name && !me.later && me.v) return regist(true); $('tabs').hidden = false; $('tstaff').hidden = $('tdevs').hidden = me.role !== 'admin' || !me.name; go('face'); vinfo(); sync().catch(() => {}).then(() => vkey ? vaultSync() : offerVault()).catch(() => {}); }
+function leave() { if (!admin) return; admin = false; pin = ''; $('p-course').replaceChildren(); $('p-staff').replaceChildren(); $('p-cal').replaceChildren(); $('p-loose').replaceChildren(); $('p-devs').replaceChildren(); papers = null; $('pdfv').replaceChildren(); $('pdfv').hidden = $('docview').hidden = true; $('docview').srcdoc = ''; hold = Math.max(0, hold - 1); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('admin').hidden = true; $('kiosk').hidden = false; $('cam').play().catch(() => {}); ready(); if (running) idle(); }
+$('back').onclick = leave; function go(t, o) { tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.t === t); $('p-' + b.dataset.t).hidden = b.dataset.t !== t; }); if (t !== 'course') $('p-course').replaceChildren(); if (t !== 'staff') $('p-staff').replaceChildren(); if (t !== 'cal') $('p-cal').replaceChildren(); if (t !== 'loose') $('p-loose').replaceChildren(); if (t !== 'devs') $('p-devs').replaceChildren(); t === 'doc' ? openDoc() : t === 'course' ? CourseUI.mount($('p-course'), api, o) : t === 'staff' ? CourseUI.staff($('p-staff'), api) : t === 'cal' ? CourseUI.calendar($('p-cal'), api) : t === 'loose' ? CourseUI.loose($('p-loose'), api) : t === 'devs' ? CourseUI.devices($('p-devs'), api, { dev }) : draw(); } $('tabs').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
 async function draw() {
   if (tab === 'doc' || tab === 'cal' || tab === 'course' || tab === 'staff' || me.role === 'guest') return;
   if (tab === 'face') {

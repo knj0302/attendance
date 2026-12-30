@@ -55,9 +55,9 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
 <div id="app" hidden>
   <header><div class="r"><div><h1 id="ttl"></h1><p id="date" class="num"></p></div><button id="out">로그아웃</button></div></header>
   <section id="p-day"><div id="cs" hidden role="group" aria-label="강의 고르기" class="cpk"></div><div id="sum" role="group" aria-label="상태별로 보기"></div><input id="q" type="search" placeholder="이름 또는 학번 찾기" aria-label="이름 또는 학번 찾기"><div id="list"></div><p id="net" class="mute" role="status"></p></section>
-  <section id="p-loose" style="max-width:1000px" hidden></section><section id="p-cal" style="max-width:1000px" hidden></section><section id="p-course" style="max-width:1000px" hidden></section><section id="p-staff" style="max-width:1000px" hidden></section>
+  <section id="p-loose" style="max-width:1000px" hidden></section><section id="p-cal" style="max-width:1000px" hidden></section><section id="p-course" style="max-width:1000px" hidden></section><section id="p-staff" style="max-width:1000px" hidden></section><section id="p-devs" style="max-width:1000px" hidden></section>
   <section id="p-doc" hidden><div id="pbar"><button id="pre">새로 불러오기</button><button id="pout" aria-label="작게">－</button><button id="pin2" aria-label="크게">＋</button></div><p id="pmsg" role="status"></p><div id="pwrap" hidden><div id="pbox"><iframe id="paper" title="수업 서류" sandbox="allow-scripts allow-modals"></iframe></div></div></section>
-  <nav role="tablist"><button role="tab" data-t="day">오늘 출결</button><button role="tab" data-t="loose">미지정</button><button role="tab" data-t="cal">캘린더</button><button role="tab" data-t="course">강좌·서류</button><button role="tab" data-t="staff" id="tstaff" hidden>선생님 관리</button></nav>
+  <nav role="tablist"><button role="tab" data-t="day">오늘 출결</button><button role="tab" data-t="loose">미지정</button><button role="tab" data-t="cal">캘린더</button><button role="tab" data-t="course">강좌·서류</button><button role="tab" data-t="staff" id="tstaff" hidden>선생님 관리</button><button role="tab" data-t="devs" id="tdevs" hidden>태블릿 관리</button></nav>
 </div>
 <dialog id="ed"><h2 id="edt"></h2><p id="eds" class="mute"></p><div id="sts" role="radiogroup" aria-label="출결 상태"></div>
   <label id="tl">출결 시각<input id="etime" type="time"></label><label>사유 (선택)<input id="why" maxlength="100" placeholder="예: 병원 진료" autocomplete="off"></label><p id="edm" class="msg" role="status"></p>
@@ -66,7 +66,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v22"></script><script src="hwpx-tpl.js?v=26.12.30v22"></script><script src="docs.js?v=26.12.30v22"></script><script src="curri.js?v=26.12.30v22"></script><script src="course.js?v=26.12.30v22"></script>
+<script src="config.js?v=26.12.30v23"></script><script src="hwpx-tpl.js?v=26.12.30v23"></script><script src="docs.js?v=26.12.30v23"></script><script src="curri.js?v=26.12.30v23"></script><script src="course.js?v=26.12.30v23"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
@@ -111,12 +111,12 @@ document.addEventListener('visibilitychange', () => { if (document.hidden || !se
 addEventListener('pointerdown', () => touched = Date.now(), true); addEventListener('pointerdown', e => { if (e.target.closest?.('button:not(:disabled),select')) try { navigator.vibrate?.(40); } catch {} }, true); addEventListener('input', e => { if (e.target.matches?.('#lpin,#lreg')) try { navigator.vibrate?.(30); } catch {} }, true); addEventListener('input', () => touched = Date.now(), true);
 
 // 로그인
-function logout(m = '') { ses = papers = null; students = []; recs = {}; filter = ''; cf = null; $('q').value = ''; sessionStorage.removeItem('ft'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('paper').srcdoc = ''; $('list').innerHTML = ''; $('app').hidden = $('reg').hidden = true; $('reg').replaceChildren(); $('p-course').replaceChildren(); $('p-staff').replaceChildren(); $('p-loose').replaceChildren(); $('login').hidden = false; $('lmsg').textContent = m; }
+function logout(m = '') { ses = papers = null; students = []; recs = {}; filter = ''; cf = null; $('q').value = ''; sessionStorage.removeItem('ft'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('paper').srcdoc = ''; $('list').innerHTML = ''; $('app').hidden = $('reg').hidden = true; $('reg').replaceChildren(); $('p-course').replaceChildren(); $('p-staff').replaceChildren(); $('p-loose').replaceChildren(); $('p-devs').replaceChildren(); $('login').hidden = false; $('lmsg').textContent = m; }
 $('out').onclick = () => logout();
 const api = { call: (a, b) => call(a, { pin: ses.pin, ...b }), why, toast, ask, students: () => students, changed: () => sync(), me: () => ses.name };
 const D = (() => { try { const d = JSON.parse(localStorage.getItem('ft-dev') || 'null'); if (d?.id) return d; } catch {} return { id: 'P-' + crypto.randomUUID().slice(0, 8), trust: '' }; })();
 async function enter() { const first = ses.role === 'admin' && !ses.name && !ses.later && ses.v; if (ses.role === 'guest' || first) { $('login').hidden = true; $('reg').hidden = false; return CourseUI.register($('reg'), { ...api, done: async (p, j) => { ses = { ...ses, pin: p || ses.pin, role: j.role, name: j.name }; sessionStorage.setItem('ft', JSON.stringify(ses)); $('reg').hidden = true; toast(`${j.name} 선생님으로 등록했습니다.`); try { await enter(); } catch (e) { logout(why(e)); } }, later: () => { ses.later = true; $('reg').hidden = true; enter().catch(e => logout(why(e))); } }, first); }
-  $('tstaff').hidden = ses.role !== 'admin' || !ses.name;
+  $('tstaff').hidden = $('tdevs').hidden = ses.role !== 'admin' || !ses.name;
   const j = await call('sync'); $('login').hidden = true; $('app').hidden = false; take(j); go('day'); }
 $('lf').onsubmit = async e => {
   e.preventDefault(); $('lpin').blur(); const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return $('lmsg').textContent = 'PIN은 숫자 4~8자리입니다.';
@@ -143,7 +143,7 @@ $('ls').onclick = () => $('lt').value ? send($('li'), $('lim2'), 'limit', { time
 $('lr').onclick = () => send($('li'), $('lim2'), 'limit', { time: '', why: '' }, '요일 기본값으로 되돌렸습니다.');
 
 // 출석부, 출강표: 시트의 출력 양식을 그대로 받아 화면 너비에 맞춰 줄여 보여 준다
-function go(t) { tab = t; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); $('p-day').hidden = t !== 'day'; $('p-doc').hidden = ['day', 'loose', 'cal', 'course', 'staff'].includes(t); $('p-course').hidden = t !== 'course'; $('p-staff').hidden = t !== 'staff'; $('p-cal').hidden = t !== 'cal'; $('p-loose').hidden = t !== 'loose'; if (t !== 'loose') $('p-loose').replaceChildren(); if (t !== 'cal') $('p-cal').replaceChildren(); if (t !== 'staff') $('p-staff').replaceChildren(); scrollTo(0, 0); if (t !== 'course') $('p-course').replaceChildren(); t === 'day' ? draw() : t === 'cal' ? CourseUI.calendar($('p-cal'), api) : t === 'loose' ? CourseUI.loose($('p-loose'), api) : t === 'course' ? CourseUI.mount($('p-course'), api) : t === 'staff' ? CourseUI.staff($('p-staff'), api) : paper(); }
+function go(t) { tab = t; document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === t)); $('p-day').hidden = t !== 'day'; $('p-doc').hidden = ['day', 'loose', 'cal', 'course', 'staff', 'devs'].includes(t); $('p-course').hidden = t !== 'course'; $('p-staff').hidden = t !== 'staff'; $('p-cal').hidden = t !== 'cal'; $('p-loose').hidden = t !== 'loose'; $('p-devs').hidden = t !== 'devs'; if (t !== 'devs') $('p-devs').replaceChildren(); if (t !== 'loose') $('p-loose').replaceChildren(); if (t !== 'cal') $('p-cal').replaceChildren(); if (t !== 'staff') $('p-staff').replaceChildren(); scrollTo(0, 0); if (t !== 'course') $('p-course').replaceChildren(); t === 'day' ? draw() : t === 'cal' ? CourseUI.calendar($('p-cal'), api) : t === 'loose' ? CourseUI.loose($('p-loose'), api) : t === 'devs' ? CourseUI.devices($('p-devs'), api) : t === 'course' ? CourseUI.mount($('p-course'), api) : t === 'staff' ? CourseUI.staff($('p-staff'), api) : paper(); }
 document.querySelector('nav').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
 async function paper(fresh) {
   const t = tab, m = $('pmsg'); if (!papers || fresh) { $('pwrap').hidden = true; m.textContent = '구글 시트에서 불러오고 있습니다.'; try { const p = await call('papers', { pin: ses.pin }); if (!ses) return; papers = p; } catch (e) { if (e.code === 'key') return logout(why(e)); m.textContent = why(e); return; } }
