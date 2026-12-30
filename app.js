@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v20'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v21'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -43,6 +43,7 @@ function take(j) {
 // ───────── 강좌: 학생의 수강 강좌로 자동 구분하고, 알 수 없을 때만 이 태블릿에 연결한 강좌를 쓴다
 const dev = conf('dev') || (() => { const id = 'T-' + crypto.randomUUID().slice(0, 8); keep('dev', id); return id; })();
 let courses = [], asked = false;
+keep('course', null); // 프로그램을 새로 켜면 앞서 쓰던 선생님의 수업을 지우고 PIN부터 다시 받는다
 // 선생님이 오늘 고른 수업은 정한 요일이 아니어도 그대로 쓴다
 const cur = () => { const c = conf('course'); return c && c.date === today && courses.find(k => k.id === c.id) || null; };
 const cidOf = no => recOf(no)?.cid ?? students.get(no)?.cid ?? '';
@@ -227,7 +228,7 @@ $('go').onclick = () => { if (matchMedia('(pointer:coarse)').matches) wide(); be
 // ───────── 숫자판
 const pad = { mode: '', v: '', no: null, fail: 0, until: 0 };
 $('keys').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, '전체삭제', 0, '지우기'].map(k => `<button data-k="${k}"${typeof k === 'string' ? ' style="font-size:18px"' : ''}>${k}</button>`).join('');
-function openPad(mode) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = { phone: '핸드폰 번호로 임시 출결', course: '선생님 PIN', pin: '선생님 PIN' }[mode]; $('padmsg').textContent = { phone: '본인 번호의 010 다음 8자리를 눌러 주세요.', course: cur() ? `지금 수업명 : ${cur().title}\n다른 수업이면 선생님 PIN을 입력해 주세요.` : '수업 정보를 가져오기 위해 선생님 PIN을 입력해 주세요.', pin: '선생님 PIN을 입력해 주세요.' }[mode]; clearTimeout(padT); if (mode === 'course') padT = setTimeout(() => pad.mode === 'course' && $('pad').open && $('pad').close(), 60000); $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = mode === 'course' ? cur() ? '닫기' : '건너뛰기' : '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
+function openPad(mode, boot) { Object.assign(pad, { mode, v: '', no: null }); hold++; $('padtitle').textContent = { phone: '핸드폰 번호로 임시 출결', course: '선생님 PIN', pin: '선생님 PIN' }[mode]; $('padmsg').textContent = { phone: '본인 번호의 010 다음 8자리를 눌러 주세요.', course: cur() ? `지금 수업명 : ${cur().title}\n다른 수업이면 선생님 PIN을 입력해 주세요.` : '수업 정보를 가져오기 위해 선생님 PIN을 입력해 주세요.', pin: '선생님 PIN을 입력해 주세요.' }[mode]; clearTimeout(padT); if (mode === 'course') padT = setTimeout(() => pad.mode === 'course' && $('pad').open && $('pad').close(), 60000); $('padin').hidden = false; $('who').hidden = true; $('padno').textContent = mode === 'course' ? boot ? '넘어가기' : '닫기' : '취소'; $('padyes').hidden = mode === 'phone'; $('padyes').disabled = false; $('padyes').textContent = '확인'; show(); $('pad').showModal(); }
 let padT = 0; $('pad').onclose = () => { if (pad.mode === 'course') autoGo(); ready(); hold = Math.max(0, hold - 1); pad.v = ''; };
 function show() { const v = pad.v.padEnd(8, '_'); $('disp').textContent = pad.mode === 'phone' ? `010-${v.slice(0, 4)}-${v.slice(4)}` : '●'.repeat(pad.v.length) || '\u00a0'; }
 function press(k) { if ($('padin').hidden) return; pad.v = k === '지우기' ? pad.v.slice(0, -1) : k === '전체삭제' ? '' : pad.v.length < 8 ? pad.v + k : pad.v; show(); if (pad.mode === 'phone' && pad.v.length === 8) find(); }
@@ -260,7 +261,7 @@ $('byphone').onclick = () => loaded ? openPad('phone') : toast('아직 학생 �
 // 선생님 PIN으로 오늘 수업하는 강좌를 찾아 이 태블릿에 연결한다. 이미 ‘미확인’으로 쌓인 기록이 있으면 함께 넣을지 묻는다
 $('cpin').onclick = () => openPad('course');
 // 실행하면 가장 먼저 선생님 PIN을 묻는다. 건너뛰면 미확인 수업으로 출결을 받는다
-function askCourse() { if (asked || !link || !loaded || admin) return; asked = true; openPad('course'); ready(); }
+function askCourse() { if (asked || !link || !loaded || admin) return; asked = true; openPad('course', true); ready(); }
 // PIN을 넣거나 건너뛰면 [출결 시작]을 따로 누르지 않아도 바로 카메라를 켠다
 function autoGo() { if (engine && loaded && !running && !admin) begin(); }
 const closed = d => new Promise(r => d.addEventListener('close', r, { once: true }));
@@ -271,7 +272,7 @@ const NOPLAN = '현재 계획된 수업이 없습니다. 수업을 직접 선택
 const own = j => { const M = j.courses.map(k => ({ ...k, on: k.days.some(d => d.d === today) })), mine = M.filter(k => j.name && k.teachers.includes(j.name)), far = k => k.on ? -1 : k.from <= today && today <= k.to ? 0 : Math.min(Math.abs(Date.parse(k.from) - Date.parse(today)), Math.abs(Date.parse(k.to) - Date.parse(today))); return (j.role === 'admin' && !mine.length ? M : mine).sort((a, b) => far(a) - far(b)); };
 async function pickCourse(p, j) {
   const M = own(j), T = M.filter(k => k.on);
-  if (!M.length) { pad.v = ''; show(); $('padmsg').textContent = `${j.name ? j.name + ' 선생님의 ' : ''}등록된 수업이 없습니다. [선생님 메뉴] → [강좌·서류]에서 만들거나 건너뛰어 주세요.`; return; }
+  if (!M.length) { pad.v = ''; show(); $('padmsg').textContent = `${j.name ? j.name + ' 선생님의 ' : ''}등록된 수업이 없습니다. [선생님 메뉴] → [강좌·서류]에서 만들거나 넘어가 주세요.`; return; }
   // 이미 수업이 연결되어 있는데 다시 눌렀다면 바꾸려는 것이므로 모두 보여 준다
   const change = !!cur(); $('pad').close(); return change ? joinCourse(p, M, '바꿀 수업을 선택해 주세요.') : T.length ? joinCourse(p, T) : joinCourse(p, M, NOPLAN);
 }
@@ -297,7 +298,7 @@ function moveRecs(p, k, L, from) {
   return new Promise(done => { $('mvd').onclose = () => done(); $('mvc').onclick = () => $('mvd').close(); $('mvg').onclick = async () => { const nos = sel(); $('mvg').disabled = true; $('mvm').textContent = '옮기고 있습니다.'; try { const j = await call('looseSet', { pin: p, date: today, dev, from: from?.id || '', course: k.id, nos, join: !$('mvjl').hidden && $('mvj').checked }); await sync().catch(() => {}); $('mvd').close(); toast(`${j.n}명의 출결을 ‘${k.title}’ 수업으로 옮겼습니다.`); } catch (e) { $('mvm').textContent = why(e); $('mvg').disabled = false; } }; });
 }
 const wk = k => k.week ? `${[...k.week].join('·')}요일 · ` : '', md = d => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
-function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '건너뛰기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join(''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
+function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '넘어가기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join(''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
 
 // ───────── 선생님 메뉴
 let tab = 'face', me = { role: 'admin', name: '' }, dayF = null;
