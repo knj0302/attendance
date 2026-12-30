@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v7'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v8'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -80,7 +80,10 @@ let toastT; function toast(m) { $('toast').textContent = m; $('toast').hidden = 
 function ask(t, b, y) { $('at').textContent = t; $('ab').textContent = b; $('ay').textContent = y; $('ask').showModal(); return new Promise(r => { $('ay').onclick = () => { r(true); $('ask').close(); }; $('an').onclick = () => $('ask').close(); $('ask').onclose = () => r(false); }); }
 document.querySelectorAll('.x').forEach(b => b.onclick = () => b.closest('dialog').close());
 let audio; addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); audio.resume(); } catch {} });
-function beep(...f) { if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
+// 반응 진동: 누르면 짧게, 인증되면 길게, 실패하면 두 번. 진동 모터가 없는 기기에서는 아무 일도 하지 않는다
+const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
+addEventListener('pointerdown', e => { if (e.target.closest?.('button:not(:disabled),select,input[type=checkbox],label.ck')) buzz(25); }, true);
+function beep(...f) { buzz(f[0] < 300 ? [120, 80, 120] : f.length > 1 ? 90 : 45); if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
 function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
 function paint() {
   $('school').innerHTML = `${esc(cfg.school)} <span class="ver">(${VER})</span>`; const mb = members(), n = mb.length, k = mb.filter(s => { const r = recOf(s.no); return r && !OUT.includes(r.status); }).length, lo = loaded && courses.length ? loose() : 0;
@@ -102,8 +105,9 @@ function wheel() {
   drum.innerHTML = l.map(([s, r]) => `<div role="listitem" class="${r.pending ? 'temp' : r.status === '지각' ? 'late' : ''}"><span class="t">(${esc(r.time)})</span><span>${esc(s.name)}</span>${r.pending ? '<em>임시</em>' : r.status !== '출석' ? `<em>${esc(r.status)}</em>` : ''}</div>`).join('');
   if (!grab) pos = clamp(pos); turn(); if (first) { pos = last(); turn(); } else if (!grab && (more || !spun)) glide(last(), 350);
 }
+let notch = 0;
 function turn() { // 줄마다 원통 표면의 각도를 계산해 기울인다
-  const H = drum.clientHeight, R = H * .5, h = rowH(); if (!H) return;
+  const H = drum.clientHeight, R = H * .5, h = rowH(); if (!H) return; const k = Math.round(clamp(pos) / h); if (k !== notch) { notch = k; if (grab || Date.now() - spun < 2500) buzz(12); } // 손으로 돌릴 때 이름마다 톡
   for (let i = 0; i < drum.children.length; i++) {
     const t = (i * h - pos) / R, s = drum.children[i].style; if (Math.abs(t) > 1.5) { s.visibility = 'hidden'; continue; }
     s.visibility = 'visible'; s.transform = `translateY(${H / 2 - h / 2 + Math.sin(t) * R}px) scale(${.72 + .28 * Math.cos(t)}) rotateX(${-t * 57.3}deg)`; s.opacity = Math.max(.12, Math.cos(t));
@@ -178,7 +182,7 @@ async function loop() {
     gone = 0; frame(f.box);
     if (!f.near) { cand = null; hits = 0; if (!done) say('idle', '조금 더 가까이 와 주세요'); continue; }
     const no = match(f.desc); if (no && no === done) continue;
-    if (!no) { cand = null; hits = 0; if (++miss >= 12) { done = null; say('bad', '얼굴을 확인할 수 없습니다', '마스크나 모자를 벗고 다시 봐 주세요. 계속 안 되면 ‘핸드폰 번호 출결’을 눌러 주세요.'); if (!warned) { warned = true; beep(220); speak('얼굴을 확인할 수 없습니다. 마스크를 벗어 주세요.'); } } else if (!done) say('idle', '얼굴을 확인하고 있습니다'); continue; }
+    if (!no) { cand = null; hits = 0; if (++miss === 12 && vkey && Date.now() - pulled > 60000) { say('idle', '등록된 얼굴을 찾고 있습니다'); if (await vaultPull()) { miss = 0; continue; } } if (miss >= 12) { done = null; say('bad', '얼굴이 등록되지 않았거나 기기가 변경되어 안면인식정보가 없습니다', '핸드폰 출석을 해 주기 바랍니다. 마스크나 모자를 썼다면 벗고 다시 봐 주세요.'); if (!warned) { warned = true; beep(220); speak('안면인식정보가 없습니다. 핸드폰 출석을 해 주기 바랍니다.'); } } else if (!done) say('idle', '얼굴을 확인하고 있습니다'); continue; }
     hits = no === cand ? hits + 1 : 1; cand = no; if (hits < 3) { if (miss < 12) say('idle', '얼굴을 확인하고 있습니다'); continue; }
     miss = 0; const pic = shot(240, f.box), name = students.get(no).name;
     try {
@@ -227,8 +231,11 @@ $('padyes').onclick = async () => {
   try {
     if (pad.mode === 'phone') {
       const no = pad.no, pic = shot(480); pad.fail = 0; const { rec, old } = await record(no, 'phone'); if (rec && pic) await lockPut('photos', today + '_' + no, pic).catch(console.warn);
-      hold++; $('pad').close(); if (rec) beep(660, 880);
-      await result(old && !old.pending ? 'ok' : 'temp', students.get(no)?.name ?? '', rec ? `임시 ${rec.status}으로 등록되었습니다` : old.pending ? '오늘은 이미 임시 출결로 등록되어 있습니다' : `오늘은 이미 ${old.status} 처리되었습니다`, (rec || old).time || '', pic, rec ? '임시 출결로 등록되었습니다.' : ''); hold = Math.max(0, hold - 1);
+      hold++; $('pad').close(); if (rec) beep(660, 880); const need = !hasFace(no), get = need ? vaultPull(0, no) : null;
+      await result(old && !old.pending ? 'ok' : 'temp', students.get(no)?.name ?? '', rec ? `임시 ${rec.status}으로 등록되었습니다` : old.pending ? '오늘은 이미 임시 출결로 등록되어 있습니다' : `오늘은 이미 ${old.status} 처리되었습니다`, (rec || old).time || '', pic, rec ? '임시 출결로 등록되었습니다.' : '');
+      // 이 태블릿에 얼굴이 없던 학생: 보관함에 있으면 그 학생 얼굴만 내려받아 다음부터 얼굴로 출석하게 한다
+      if (need) { await Promise.race([get, wait(6000)]); const y = hasFace(no); await result(y ? 'ok' : 'temp', students.get(no)?.name ?? '', y ? '얼굴 정보를 불러왔습니다. 다음부터는 얼굴로 출석할 수 있습니다' : '저장된 얼굴이 없습니다. 선생님께 얼굴 등록을 말씀해 주세요', '', '', y ? '다음부터는 얼굴로 출석할 수 있습니다.' : ''); }
+      hold = Math.max(0, hold - 1);
     } else if (pad.mode === 'course') { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; const j = await call('courses', { pin: p }); await pickCourse(p, j);
     } else { const p = pad.v; $('padmsg').textContent = '확인하는 중입니다.'; const j = await call('pin', { pin: p }); pin = p; me = { role: j.role || 'admin', name: j.name || '', v: !!j.role }; $('pad').close(); enter(); }
   } catch (e) { pad.v = ''; show(); $('padmsg').textContent = why(e); } finally { $('padyes').disabled = false; }
@@ -253,7 +260,7 @@ function choose(L) { $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" 
 let tab = 'face', me = { role: 'admin', name: '' }, dayF = 'today';
 const api = { call: (a, b) => call(a, { pin, ...b }), why, toast, ask, students: () => [...students.values()], changed: () => sync().catch(() => {}), me: () => me.name };
 function regist(first) { $('tabs').hidden = true; document.querySelectorAll('#admin>section').forEach(s => s.hidden = true); $('p-course').hidden = false; CourseUI.register($('p-course'), { ...api, done: (p, j) => { pin = p || pin; me = j; toast(`${j.name} 선생님으로 등록했습니다. 다음부터 본인 PIN으로 로그인하세요.`); enter(true); }, later: () => { me.later = true; enter(true); } }, first); }
-function enter(on) { if (!on) hold++; admin = true; $('kiosk').hidden = true; $('admin').hidden = false; $('mename').textContent = me.role === 'guest' ? '미등록 선생님' : me.name ? `${me.name} 선생님` : ''; if (me.role === 'guest') return regist(); if (me.role === 'admin' && !me.name && !me.later && me.v) return regist(true); $('tabs').hidden = false; $('tstaff').hidden = me.role !== 'admin' || !me.name; go('face'); vinfo(); sync().catch(() => {}).then(() => vaultSync()); }
+function enter(on) { if (!on) hold++; admin = true; $('kiosk').hidden = true; $('admin').hidden = false; $('mename').textContent = me.role === 'guest' ? '미등록 선생님' : me.name ? `${me.name} 선생님` : ''; if (me.role === 'guest') return regist(); if (me.role === 'admin' && !me.name && !me.later && me.v) return regist(true); $('tabs').hidden = false; $('tstaff').hidden = me.role !== 'admin' || !me.name; go('face'); vinfo(); sync().catch(() => {}).then(() => vkey ? vaultSync() : offerVault()).catch(() => {}); }
 function leave() { if (!admin) return; admin = false; pin = ''; $('p-course').replaceChildren(); $('p-staff').replaceChildren(); papers = null; $('pdfv').replaceChildren(); $('pdfv').hidden = $('docview').hidden = true; $('docview').srcdoc = ''; hold = Math.max(0, hold - 1); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('admin').hidden = true; $('kiosk').hidden = false; $('cam').play().catch(() => {}); ready(); if (running) idle(); }
 $('back').onclick = leave; function go(t) { tab = t; document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.t === t); $('p-' + b.dataset.t).hidden = b.dataset.t !== t; }); if (t !== 'course') $('p-course').replaceChildren(); if (t !== 'staff') $('p-staff').replaceChildren(); t === 'doc' ? openDoc() : t === 'course' ? CourseUI.mount($('p-course'), api) : t === 'staff' ? CourseUI.staff($('p-staff'), api) : draw(); } $('tabs').onclick = e => e.target.dataset.t && go(e.target.dataset.t);
 async function draw() {
@@ -389,7 +396,7 @@ $('stuf').onsubmit = async e => {
   } catch (x) { console.warn(x); $('stmsg').textContent = why(x); } $('stsave').disabled = false;
 };
 const mark = (no, on) => call('face', { pin, no, on }).catch(e => toast('얼굴은 태블릿에 반영했지만 시트의 ‘얼굴등록일’은 바꾸지 못했습니다.'));
-$('flist').onclick = async e => { const { f, d, i } = e.target.dataset; if (i) openStu(i); if (f) openEnroll(f); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await dropFace(d); draw(); mark(d, false); vaultSync(); } };
+$('flist').onclick = async e => { const { f, d, i } = e.target.dataset; if (i) openStu(i); if (f) await findOrEnroll(f, e.target); if (d && await ask('얼굴 정보를 삭제할까요?', `${students.get(d).name} 학생은 다시 등록할 때까지 핸드폰 번호로 출결합니다.`, '삭제')) { await dropFace(d); draw(); mark(d, false); vaultSync(); } };
 $('wipe').onclick = async () => { if (!await ask('얼굴 정보를 모두 삭제할까요?', `${faces.size}명의 얼굴 정보와 임시 출결 사진을 이 태블릿${vkey ? '과 구글 시트 보관함' : ''}에서 지웁니다. 되돌릴 수 없습니다.`, '모두 삭제')) return; for (const n of [...faces.keys()]) await dropFace(n); await box.clear('faces'); await box.clear('photos'); draw(); vaultSync(); toast('모두 삭제했습니다.'); mark('*', false); };
 
 // ───────── 얼굴 정보 구글 시트 보관: 보관 암호로 만든 열쇠로 태블릿 안에서 잠근 뒤 올린다. 암호와 열쇠는 밖으로 나가지 않는다.
@@ -401,14 +408,32 @@ async function seal(key, no, v) { const iv = crypto.getRandomValues(new Uint8Arr
 async function unseal(key, no, t) { const [iv, d] = t.split('.'); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(iv), additionalData: enc(no) }, key, un64(d)))); }
 const faceAt = f => f ? f.at || Date.parse(f.consentAt) || 1 : 0;
 async function dropFace(no) { if (faces.has(no) && vkey) keep('dead', { ...conf('dead'), [no]: Date.now() }); await box.del('faces', no); faces.delete(no); }
-function vinfo(m) { $('vinfo').textContent = m || (vkey ? '얼굴 정보는 암호화되어 이 태블릿과 구글 시트에 보관됩니다.' : '얼굴 정보는 암호화되어 이 태블릿에만 저장됩니다.'); $('cwhere').textContent = vkey ? '암호화해서 이 태블릿과 구글 시트에' : '이 태블릿에'; }
+function vinfo(m) { $('vinfo').textContent = m || (vkey ? '얼굴 정보는 암호화되어 이 태블릿과 구글 시트에 보관됩니다.' : '얼굴 정보는 암호화되어 이 태블릿에만 저장됩니다. 태블릿이 고장 나면 다시 등록해야 하니 [얼굴 정보 구글 시트 보관]을 켜 두세요.'); $('cwhere').textContent = vkey ? '암호화해서 이 태블릿과 구글 시트에' : '이 태블릿에'; }
 function vaultSync() { if (!vkey || !pin) return Promise.resolve(); if (vbusy) { vagain = true; return vbusy; } return vbusy = vaultRun().finally(() => { vbusy = null; if (vagain) { vagain = false; vaultSync(); } }); }
+async function absorb(rows) { // 보관함에서 받은 얼굴 가운데 더 나중 것을 이 태블릿에 넣는다
+  let got = 0, bad = 0; const dead = conf('dead') || {};
+  for (const x of rows) { if (x.at <= Math.max(faceAt(faces.get(x.no)), dead[x.no] || 0)) continue; if (!x.data) { await box.del('faces', x.no); faces.delete(x.no); continue; } try { const f = await unseal(vkey, x.no, x.data); f.at = x.at; await lockPut('faces', x.no, f); faces.set(x.no, f); got++; } catch { bad++; } }
+  return { got, bad };
+}
+// 이 태블릿에 없는 얼굴을 보관함에서 찾아온다. PIN 없이도 되며, 새로 받은 학생 수를 돌려준다. 너무 자주 묻지 않는다.
+let pulled = 0;
+async function vaultPull(gap = 60000, no) { // no를 주면 그 학생 얼굴만
+  if (!vkey || !link || (!no && Date.now() - pulled < gap)) return 0; if (!no) pulled = Date.now();
+  try { const have = { ...conf('dead') }; for (const [n, f] of faces) have[n] = Math.max(have[n] || 0, faceAt(f)); const { got } = await absorb((await call('vaultPull', { salt: conf('salt'), have, no })).rows); if (got && admin) draw(); return got; } catch (e) { console.warn(e); return 0; }
+}
+setInterval(() => { if (!document.hidden) vaultPull(); }, 600000);
+// 새 태블릿: 보관함이 있으면 로그인하자마자 보관 암호를 물어 얼굴을 모두 불러온다. PC에는 권하지 않는다.
+let vasked = false;
+async function offerVault(force) {
+  if (vkey || (!force && (vasked || !matchMedia('(pointer:coarse)').matches))) return false; const r = await call('vaultGet', { pin }), n = r.rows.filter(x => x.data).length; if (!r.meta || !n) return false;
+  vasked = true; vmeta = r.meta; vmode(false); $('vtext').textContent = `구글 시트에 보관된 얼굴이 ${n}명 있습니다. 보관 암호를 넣으면 이 태블릿으로 불러와 다시 등록하지 않아도 됩니다. 암호는 태블릿마다 처음 한 번만 넣습니다.`; if (!$('vault').open) $('vault').showModal(); return true;
+}
+$('vault').addEventListener('close', () => { if (!admin) pin = ''; });
 async function vaultRun() { // 학생마다 더 나중에 바뀐 쪽을 따른다. 삭제도 전달한다.
   const p = pin; let bad = 0, got = 0;
   try {
     const r = await call('vaultGet', { pin: p }), salt = conf('salt'); if (r.meta?.salt !== salt) { vkey = null; await box.del('keys', 'vault'); localStorage.removeItem('fa-salt'); vinfo(); toast(REASON.vault); return; }
-    const far = new Map(r.rows.map(x => [x.no, x.at])), dead = conf('dead') || {};
-    for (const x of r.rows) { if (x.at <= Math.max(faceAt(faces.get(x.no)), dead[x.no] || 0)) continue; if (!x.data) { await box.del('faces', x.no); faces.delete(x.no); continue; } try { const f = await unseal(vkey, x.no, x.data); f.at = x.at; await lockPut('faces', x.no, f); faces.set(x.no, f); got++; } catch { bad++; } }
+    const far = new Map(r.rows.map(x => [x.no, x.at])), dead = conf('dead') || {}; ({ got, bad } = await absorb(r.rows));
     const up = []; for (const [no, f] of faces) if (faceAt(f) > (far.get(no) || 0)) up.push({ no, at: faceAt(f), data: await seal(vkey, no, f) });
     for (const no in dead) if (!faces.has(no) && dead[no] > (far.get(no) || 0) && far.has(no)) up.push({ no, at: dead[no], data: '' });
     for (let i = 0; i < up.length; i += 20) await call('vaultPut', { pin: p, salt, items: up.slice(i, i + 20) });
@@ -437,10 +462,20 @@ $('vform').onsubmit = async e => {
 
 // 얼굴 등록
 const POSE = ['정면을 봐 주세요', '고개를 왼쪽으로 조금만 돌려 주세요', '고개를 오른쪽으로 조금만 돌려 주세요', '고개를 조금만 들어 주세요', '정면을 보고 살짝 웃어 주세요']; let en = null;
+// 등록 전에 먼저 보관함에서 찾아보고, 없을 때만 새로 등록한다
+async function findOrEnroll(no, b) {
+  if (!hasFace(no)) {
+    b.disabled = true; b.textContent = '찾는 중…'; let shown = false; try { if (vkey) await vaultPull(0); else shown = await offerVault(true); } catch (e) { console.warn(e); } if (!admin) return; draw();
+    if (shown) return; if (hasFace(no)) return toast(`${students.get(no).name} 학생의 얼굴을 보관함에서 찾아 불러왔습니다. 다시 등록하지 않아도 됩니다.`);
+  }
+  openEnroll(no);
+}
+let vtold = false; // 보관을 켜지 않은 채 등록하면 한 번 권한다
+async function nudge() { if (vkey || vtold || !faces.size || !admin) return; vtold = true; if (await ask('얼굴을 구글 시트에도 보관할까요?', '지금은 이 태블릿에만 있어 고장 나거나 바꾸면 모두 다시 등록해야 합니다. 보관을 켜면 새 태블릿에서 암호만 넣어 불러올 수 있습니다.', '보관 켜기')) $('vbtn').click(); }
 function openEnroll(no) { en = { no, run: 0 }; $('etitle').textContent = `${students.get(no).name} 얼굴 등록`; $('eck').checked = false; $('ego').disabled = true; $('cons').hidden = false; $('cap').hidden = true; $('enroll').showModal(); }
 $('eck').onchange = () => $('ego').disabled = !$('eck').checked;
 $('ego').onclick = async () => { if (!engine) return toast('얼굴 인식 기능을 아직 불러오는 중입니다.'); if (!await openCam()) return; $('cons').hidden = true; $('cap').hidden = false; $('ecam').srcObject = stream; $('ecam').play().catch(() => {}); capture(); };
-$('again').onclick = () => capture(); $('enroll').onclose = () => { en = null; $('ecam').srcObject = null; if (!running && stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } draw(); };
+$('again').onclick = () => capture(); $('enroll').onclose = () => { en = null; nudge(); $('ecam').srcObject = null; if (!running && stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } draw(); };
 async function capture() {
   const me = en, run = ++me.run, got = [], live = () => en === me && me.run === run, tell = m => $('emsg').textContent = m, dots = () => $('dots').innerHTML = POSE.map((_, i) => `<i class="${i < got.length ? 'y' : ''}"></i>`).join(''); dots(); $('again').hidden = true;
   while (live() && got.length < POSE.length) {
@@ -467,7 +502,8 @@ $('link').onsubmit = async e => {
   const p = $('lpin').value.trim(); if (!/^\d{4,8}$/.test(p)) return tell('PIN은 숫자 4~8자리입니다.');
   tell('확인하고 있습니다.', true);
   try { const j = await call('login', { pin: p, dev, trust: conf('trust') || '', reg: $('lreg').value.trim() }, { url: WEBAPP }); link = { url: WEBAPP, key: j.key }; await sync(); keep('link', link); if (j.trust) keep('trust', j.trust); $('lpin').value = $('lreg').value = ''; $('lregl').hidden = true; tell('');
-    if (j.role === 'guest' && await ask('선생님으로 등록할까요?', '이름과 본인 PIN을 등록하면 다음부터 본인 핸드폰 번호로 들어갑니다. 출결만 받을 때는 취소를 눌러도 됩니다.', '등록하기')) { pin = p; me = { role: 'guest', name: '' }; enter(); } }
+    if (j.role === 'guest' && await ask('선생님으로 등록할까요?', '이름과 본인 PIN을 등록하면 다음부터 본인 핸드폰 번호로 들어갑니다. 출결만 받을 때는 취소를 눌러도 됩니다.', '등록하기')) { pin = p; me = { role: 'guest', name: '' }; enter(); }
+    else if (j.role !== 'guest' && !vkey) { pin = p; offerVault().then(y => { if (!y && !admin) pin = ''; }, () => { if (!admin) pin = ''; }); } }
   catch (x) { console.warn(x); link = null; if (x.code === 'newdev') { $('lregl').hidden = false; $('lreg').focus(); } tell(x.code === 'key' ? OLDCODE : why(x)); }
 };
 document.querySelectorAll('.vtext').forEach(x => x.textContent = `얼굴인식 출결 (${VER})`);
