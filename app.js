@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v13'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v14'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -83,7 +83,11 @@ document.querySelectorAll('.x').forEach(b => b.onclick = () => b.closest('dialog
 let audio; addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); audio.resume(); } catch {} });
 // 반응 진동: 누르면 짧게, 인증되면 길게, 실패하면 두 번. 진동 모터가 없는 기기에서는 아무 일도 하지 않는다
 const buzz = p => { try { navigator.vibrate?.(p); } catch {} };
-addEventListener('pointerdown', e => { if (e.target.closest?.('button:not(:disabled),select,input[type=checkbox],label.ck')) buzz(25); }, true);
+// 크롬은 화면을 연 뒤 첫 터치가 끝나기 전의 진동을 막는다. 그래서 첫 터치는 손을 뗄 때(click) 울린다
+const TAP = 'button:not(:disabled),select,input[type=checkbox],label.ck'; let early = false;
+addEventListener('pointerdown', e => { early = navigator.userActivation?.hasBeenActive ?? true; if (early && e.target.closest?.(TAP)) buzz(40); }, true);
+addEventListener('click', e => { if (!early && e.isTrusted && e.target.closest?.(TAP)) { early = true; buzz(40); } }, true);
+addEventListener('input', e => { if (e.target.matches?.('input:not([type=checkbox]):not([type=date]):not([type=time])')) buzz(30); }, true); // 태블릿 자판으로 넣는 칸(로그인 PIN 등)
 function beep(...f) { buzz(f[0] < 300 ? [120, 80, 120] : f.length > 1 ? 90 : 45); if (audio?.state !== 'running') return; f.forEach((hz, i) => { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * .13; o.frequency.value = hz; g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .24); }); }
 function speak(m) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(m); u.lang = 'ko-KR'; u.rate = 1.1; speechSynthesis.speak(u); } catch {} }
 function paint() {

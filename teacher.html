@@ -66,7 +66,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v13"></script><script src="hwpx-tpl.js?v=26.12.30v13"></script><script src="docs.js?v=26.12.30v13"></script><script src="course.js?v=26.12.30v13"></script>
+<script src="config.js?v=26.12.30v14"></script><script src="hwpx-tpl.js?v=26.12.30v14"></script><script src="docs.js?v=26.12.30v14"></script><script src="course.js?v=26.12.30v14"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
@@ -106,7 +106,7 @@ let busy = false;
 async function sync(loud) { if (!ses || busy) return; busy = true; try { const j = await call('sync'); if (ses && !document.querySelector('dialog[open]')) take(j); } catch (e) { if (e.code === 'key') return logout(why(e)); if (loud) toast(why(e)); else if ($('net')) { const s = $('net').querySelector('span'); if (s) s.textContent = `연결이 끊겼습니다. ${timeOf(new Date(seen))} 기준입니다`; } } finally { busy = false; } }
 setInterval(() => { if (!ses || document.hidden) return; if (Date.now() - touched > 900000) return logout('15분 동안 쓰지 않아 로그아웃했습니다.'); if (tab === 'day') sync(); }, 30000);
 document.addEventListener('visibilitychange', () => { if (document.hidden || !ses) return; if (Date.now() - touched > 900000) return logout('15분 동안 쓰지 않아 로그아웃했습니다.'); sync(); });
-addEventListener('pointerdown', () => touched = Date.now(), true); addEventListener('pointerdown', e => { if (e.target.closest?.('button:not(:disabled),select')) try { navigator.vibrate?.(25); } catch {} }, true); addEventListener('input', () => touched = Date.now(), true);
+addEventListener('pointerdown', () => touched = Date.now(), true); addEventListener('pointerdown', e => { if (e.target.closest?.('button:not(:disabled),select')) try { navigator.vibrate?.(40); } catch {} }, true); addEventListener('input', e => { if (e.target.matches?.('#lpin,#lreg')) try { navigator.vibrate?.(30); } catch {} }, true); addEventListener('input', () => touched = Date.now(), true);
 
 // 로그인
 function logout(m = '') { ses = papers = null; students = []; recs = {}; filter = ''; $('q').value = ''; sessionStorage.removeItem('ft'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('paper').srcdoc = ''; $('list').innerHTML = ''; $('app').hidden = $('reg').hidden = true; $('reg').replaceChildren(); $('p-course').replaceChildren(); $('p-staff').replaceChildren(); $('login').hidden = false; $('lmsg').textContent = m; }
