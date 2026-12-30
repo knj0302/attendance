@@ -57,7 +57,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <section id="p-day"><select id="cs" hidden aria-label="강좌별로 보기" style="font:inherit;width:100%;min-height:48px;padding:8px;border:1px solid #93a0b8;border-radius:10px;background:#fff;margin-bottom:10px"></select><div id="sum" role="group" aria-label="상태별로 보기"></div><input id="q" type="search" placeholder="이름 또는 학번 찾기" aria-label="이름 또는 학번 찾기"><div id="list"></div><p id="net" class="mute" role="status"></p></section>
   <section id="p-cal" style="max-width:1000px" hidden></section><section id="p-course" style="max-width:1000px" hidden></section><section id="p-staff" style="max-width:1000px" hidden></section>
   <section id="p-doc" hidden><div id="pbar"><button id="pre">새로 불러오기</button><button id="pout" aria-label="작게">－</button><button id="pin2" aria-label="크게">＋</button></div><p id="pmsg" role="status"></p><div id="pwrap" hidden><div id="pbox"><iframe id="paper" title="수업 서류" sandbox="allow-scripts allow-modals"></iframe></div></div></section>
-  <nav role="tablist"><button role="tab" data-t="day">오늘 출결</button><button role="tab" data-t="cal">캘린더</button><button role="tab" data-t="course">강좌·서류</button><button role="tab" data-t="a">기존 출석부</button><button role="tab" data-t="l">기존 출강표</button><button role="tab" data-t="staff" id="tstaff" hidden>선생님 관리</button></nav>
+  <nav role="tablist"><button role="tab" data-t="day">오늘 출결</button><button role="tab" data-t="cal">캘린더</button><button role="tab" data-t="course">강좌·서류</button><button role="tab" data-t="staff" id="tstaff" hidden>선생님 관리</button></nav>
 </div>
 <dialog id="ed"><h2 id="edt"></h2><p id="eds" class="mute"></p><div id="sts" role="radiogroup" aria-label="출결 상태"></div>
   <label id="tl">출결 시각<input id="etime" type="time"></label><label>사유 (선택)<input id="why" maxlength="100" placeholder="예: 병원 진료" autocomplete="off"></label><p id="edm" class="msg" role="status"></p>
@@ -66,7 +66,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v14"></script><script src="hwpx-tpl.js?v=26.12.30v14"></script><script src="docs.js?v=26.12.30v14"></script><script src="course.js?v=26.12.30v14"></script>
+<script src="config.js?v=26.12.30v15"></script><script src="hwpx-tpl.js?v=26.12.30v15"></script><script src="docs.js?v=26.12.30v15"></script><script src="course.js?v=26.12.30v15"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
