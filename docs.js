@@ -38,8 +38,9 @@ const Docs = (() => {
       const mark = (s, d) => { const v = x.log[s.no + '|' + d]; return v ? S[OUT[v]] || v[0] : d < x.today ? S.none : ''; };
       const rows = [[c('번\n호', { rs: 3 }), c('학\n년', { rs: 3 }), c('반', { rs: 3 }), c('성  명', { rs: 3 }), ...C.map(i => c(di * 31 + i + 1, { s: 7 })), c('비\n고', { rs: 3 })], mon, C.map(i => c(ds[i] ? D(ds[i].d) : '', { s: 7 })),
         ...seq(25).map(i => { const s = st[i]; return [c(s ? pi * 25 + i + 1 : '', { s: 8 }), c(s?.g, { s: 8 }), c(s?.c, { s: 8 }), c(s?.name, { s: 8 }), ...C.map(k => c(s && ds[k] ? mark(s, ds[k].d) : '', { s: 9 })), c('')]; }),
-        [c('비\n고'), c(`${S.ok} 출석    ${S.late} 지각    ${S.early} 조퇴    ${S.exc} 인정결석    ${S.abs} 결석`, { cs: n + 4, a: 'l' })]];
-      return { m: [20, 16, 8, 16], b: [p(`${x.year}년 ${x.term} 방과후 수업 출석부`, { s: 12, b: 1 }), p(`${x.title} 출석부`, { s: 20, a: 'c', u: 1, lh: 140 }), p(term, { s: 11, b: 1, lh: 200 }), p(`지도교사 :   ${sp(t)} (인)`, { s: 11, b: 1, lh: 200 }), table([6.1, 5.6, 9, 14, ...C.map(() => dw), 6], rows, { h: [5.4, 5.4, 5.4, ...Array(25).fill(7), 15], pad: .2, thick: 1 })] };
+        [c('비\n고'), c('', { cs: n + 4 })]];
+      const key = table([24, 21, 21, 21, 29, 21], [[c('출결 기호', { g: 1, b: 1 }), ...[[S.ok, '출석'], [S.late, '지각'], [S.early, '조퇴'], [S.exc, '인정결석'], [S.abs, '결석']].map(([m, t]) => c(`${m} ${t}`))]], { s: 10, h: [6.6] });
+      return { m: [20, 16, 8, 16], b: [p(`${x.year}년 ${x.term} 방과후 수업 출석부`, { s: 12, b: 1 }), p(`${x.title} 출석부`, { s: 20, a: 'c', u: 1, lh: 140 }), p(term, { s: 11, b: 1, lh: 200 }), p(`지도교사 :   ${sp(t)} (인)`, { s: 11, b: 1, lh: 200 }), key, p('', { s: 5, lh: 130 }), table([6.1, 5.6, 9, 14, ...C.map(() => dw), 6], rows, { h: [5.4, 5.4, 5.4, ...Array(25).fill(7), 9], pad: .2, thick: 1 })] };
     })); });
   }
   function lecture(x) { // 하루 3시간까지는 기존 양식(1~6교시), 4시간부터는 교시 칸을 시수만큼 늘린다
