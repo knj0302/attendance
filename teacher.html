@@ -66,14 +66,14 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v6"></script><script src="hwpx-tpl.js?v=26.12.30v6"></script><script src="docs.js?v=26.12.30v6"></script><script src="course.js?v=26.12.30v6"></script>
+<script src="config.js?v=26.12.30v7"></script><script src="hwpx-tpl.js?v=26.12.30v7"></script><script src="docs.js?v=26.12.30v7"></script><script src="course.js?v=26.12.30v7"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
 const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), two = n => String(n).padStart(2, '0');
 const dayOf = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, timeOf = (d = new Date()) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 const OUT = ['결석', '인정결석', '공결'], ST = ['출석', '지각', '조퇴', '인정결석', '결석'];
-const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', weak: '선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', setup: '출결DB의 처음 설정이 필요합니다.', input: '입력한 내용을 확인해 주세요.', gone: '명단에서 이 학생을 찾지 못했습니다.', server: '출결DB를 읽지 못했습니다.', action: '구글 시트의 Apps Script에 Course 파일을 추가하고 새 버전으로 배포해 주세요.', newdev: '이 기기는 처음입니다. 공용 PIN도 함께 넣어 주세요.', guest: '공용 PIN으로는 선생님 등록만 할 수 있습니다. 본인 PIN을 넣어 주세요.', duppin: '이미 등록된 PIN입니다.', dupname: '이미 등록된 이름입니다. 구분할 수 있게 넣어 주세요.', nocourse: '강좌를 찾지 못했습니다.', owner: '이 강좌의 강사나 관리자만 고칠 수 있습니다.', holiday: '휴일이 들어 있습니다. ‘일정과 내용 만들기’를 다시 눌러 주세요.', admin: '관리자만 할 수 있습니다.', lastadmin: '관리자가 한 명도 남지 않게 됩니다. 다른 분을 먼저 관리자로 지정해 주세요.', samepin: '공용 PIN은 선생님 개인 PIN과 달라야 합니다.', hours: '날짜별 시간의 합이 하루 시수·총 시수와 맞지 않습니다. 일정을 다시 만들어 주세요.' };
+const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', weak: '선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', setup: '출결DB의 처음 설정이 필요합니다.', input: '입력한 내용을 확인해 주세요.', gone: '명단에서 이 학생을 찾지 못했습니다.', server: '출결DB를 읽지 못했습니다.', action: '구글 시트의 Apps Script에 Course 파일을 추가하고 새 버전으로 배포해 주세요.', newdev: '이 기기는 처음입니다. 공용 PIN도 함께 넣어 주세요.', guest: '공용 PIN으로는 선생님 등록만 할 수 있습니다. 본인 PIN을 넣어 주세요.', duppin: '이미 등록된 PIN입니다.', dupname: '이미 등록된 이름입니다. 구분할 수 있게 넣어 주세요.', nocourse: '강좌를 찾지 못했습니다.', owner: '이 강좌의 강사나 관리자만 고칠 수 있습니다.', holiday: '휴일이 들어 있습니다. ‘일정과 내용 만들기’를 다시 눌러 주세요.', admin: '관리자만 할 수 있습니다.', fixed: '관리자는 고정되어 있어 바꿀 수 없습니다.', samepin: '공용 PIN은 선생님 개인 PIN과 달라야 합니다.', hours: '날짜별 시간의 합이 하루 시수·총 시수와 맞지 않습니다. 일정을 다시 만들어 주세요.' };
 let ses = JSON.parse(sessionStorage.getItem('ft') || 'null'), cfg = {}, courses = [], cf = 'today', students = [], recs = {}, day = '', filter = '', tab = 'day', papers = null, zoom = 0, touched = Date.now(), seen = 0;
 async function call(action, body = {}) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
@@ -113,7 +113,7 @@ function logout(m = '') { ses = papers = null; students = []; recs = {}; filter 
 $('out').onclick = () => logout();
 const api = { call: (a, b) => call(a, { pin: ses.pin, ...b }), why, toast, ask, students: () => students, changed: () => sync(), me: () => ses.name };
 const D = (() => { try { const d = JSON.parse(localStorage.getItem('ft-dev') || 'null'); if (d?.id) return d; } catch {} return { id: 'P-' + crypto.randomUUID().slice(0, 8), trust: '' }; })();
-async function enter() { const first = ses.role === 'admin' && !ses.name && !ses.later && ses.v; if (ses.role === 'guest' || first) { $('login').hidden = true; $('reg').hidden = false; return CourseUI.register($('reg'), { ...api, done: async (p, j) => { ses = { ...ses, pin: p, role: j.role, name: j.name }; sessionStorage.setItem('ft', JSON.stringify(ses)); $('reg').hidden = true; toast(`${j.name} 선생님으로 등록했습니다.`); try { await enter(); } catch (e) { logout(why(e)); } }, later: () => { ses.later = true; $('reg').hidden = true; enter().catch(e => logout(why(e))); } }, first); }
+async function enter() { const first = ses.role === 'admin' && !ses.name && !ses.later && ses.v; if (ses.role === 'guest' || first) { $('login').hidden = true; $('reg').hidden = false; return CourseUI.register($('reg'), { ...api, done: async (p, j) => { ses = { ...ses, pin: p || ses.pin, role: j.role, name: j.name }; sessionStorage.setItem('ft', JSON.stringify(ses)); $('reg').hidden = true; toast(`${j.name} 선생님으로 등록했습니다.`); try { await enter(); } catch (e) { logout(why(e)); } }, later: () => { ses.later = true; $('reg').hidden = true; enter().catch(e => logout(why(e))); } }, first); }
   $('tstaff').hidden = ses.role !== 'admin' || !ses.name;
   const j = await call('sync'); $('login').hidden = true; $('app').hidden = false; take(j); go('day'); }
 $('lf').onsubmit = async e => {
