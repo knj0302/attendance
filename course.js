@@ -43,15 +43,40 @@ const CourseUI = (() => {
   function style() { if (!document.getElementById('cucss')) { const s = document.createElement('style'); s.id = 'cucss'; s.textContent = CSS; document.head.append(s); } }
 
   // ── 선생님 등록 (공용 PIN으로 들어온 ‘미등록 선생님’)
-  function register(el, api) {
-    style(); el.innerHTML = `<div class="cu"><form class="cd" style="max-width:520px;margin:auto"><h2>미등록 선생님</h2><p class="mu" style="margin:6px 0 16px">정보를 등록하면 다음부터 본인 핸드폰 번호로 로그인합니다.</p><div style="display:grid;gap:12px"><label>이름<input name="name" maxlength="20" autocomplete="name" required></label><label>본인 PIN<small>핸드폰 번호에서 010을 뺀 뒤 8자리</small><input name="a" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label><label>본인 PIN 한 번 더<input name="b" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label></div><p class="er" role="status"></p><button class="mn" style="width:100%">선생님으로 등록</button></form></div>`;
+  function register(el, api, first) { // first: 첫 관리자 등록. 공용 PIN도 새로 정한다
+    style(); el.innerHTML = `<div class="cu"><form class="cd" style="max-width:520px;margin:auto"><h2>${first ? '관리자 등록' : '미등록 선생님'}</h2><p class="mu" style="margin:6px 0 16px">${first ? '아직 등록된 선생님이 없습니다. 지금 등록하는 분이 관리자가 되어 모든 선생님과 강좌를 볼 수 있습니다.' : '정보를 등록하면 다음부터 본인 핸드폰 번호로 로그인합니다.'}</p><div style="display:grid;gap:12px"><label>이름<input name="name" maxlength="20" autocomplete="name" required></label><label>본인 PIN<small>핸드폰 번호에서 010을 뺀 뒤 8자리</small><input name="a" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label><label>본인 PIN 한 번 더<input name="b" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>${first ? '<label>새 공용 PIN<small>다른 선생님이 등록할 때 쓰는 번호입니다. 본인 PIN과 다른 숫자 6~8자리로 정하세요.</small><input name="c" inputmode="numeric" maxlength="8" autocomplete="off"></label>' : ''}</div><p class="er" role="status"></p><button class="mn" style="width:100%">${first ? '관리자로 등록' : '선생님으로 등록'}</button>${first ? '<button type="button" data-later style="width:100%;margin-top:8px">나중에 하기</button>' : ''}</form></div>`; if (first) el.querySelector('[data-later]').onclick = api.later;
     const f = el.querySelector('form'), m = el.querySelector('.er'), b = f.querySelector('button');
-    f.onsubmit = async e => { e.preventDefault(); const n = f.name.value.trim(), a = f.a.value.trim(); if (!n) return m.textContent = '이름을 넣어 주세요.'; if (!/^\d{8}$/.test(a)) return m.textContent = 'PIN은 010을 뺀 숫자 8자리입니다.'; if (a !== f.b.value.trim()) return m.textContent = '두 번 넣은 PIN이 다릅니다.';
-      b.disabled = true; m.textContent = '등록하고 있습니다.'; try { const j = await api.call('register', { name: n, newPin: a }); api.done(a, j); } catch (x) { m.textContent = api.why(x); b.disabled = false; } };
+    f.onsubmit = async e => { e.preventDefault(); const n = f.name.value.trim(), a = f.a.value.trim(); if (!n) return m.textContent = '이름을 넣어 주세요.'; if (!/^\d{8}$/.test(a)) return m.textContent = 'PIN은 010을 뺀 숫자 8자리입니다.'; if (a !== f.b.value.trim()) return m.textContent = '두 번 넣은 PIN이 다릅니다.'; const c = first && f.c.value.trim(); if (first && !/^\d{6,8}$/.test(c)) return m.textContent = '공용 PIN은 숫자 6~8자리입니다.'; if (first && c === a) return m.textContent = '공용 PIN은 본인 PIN과 달라야 합니다.';
+      b.disabled = true; m.textContent = '등록하고 있습니다.'; try { const j = await api.call(first ? 'setupAdmin' : 'register', { name: n, newPin: a, common: c || '' }); api.done(a, j); } catch (x) { m.textContent = api.why(x); b.disabled = false; } };
   }
 
   // ── 강좌 목록·만들기·서류
-  function mount(el, api) {
+  // ── 관리자: 선생님 현황, 맡은 강좌와 서류
+  function staff(el, api) {
+    style(); el.innerHTML = '<div class="cu"><div class="cd"><p role="status">선생님 현황을 불러오고 있습니다.</p></div></div>'; const root = el.firstChild; let D = null;
+    const open = (id, kind) => mount(el, api, { doc: id, kind, back: () => staff(el, api) }), t = iso(new Date());
+    const cs = l => l.length ? l.slice().sort((a, b) => b.from.localeCompare(a.from)).map(k => `<div style="padding:12px 0;border-top:1px solid #d5dce8"><p style="font-weight:700">${E(k.title)} ${k.to < t ? '<span class="mu">끝남</span>' : k.from > t ? '<span class="mu">예정</span>' : '<span style="color:#0f7a45">진행 중</span>'}</p><p class="mu">${kd(k.from)}~${kd(k.to)} · ${k.days}일 ${k.total}시간 · 수강생 ${k.n}명${k.teachers.length > 1 ? ' · ' + E(k.teachers.join(', ')) : ''}</p><div class="rw" style="margin-top:8px">${Object.entries(Docs.KIND).map(([n, [x]]) => `<button data-o="${E(k.id)}" data-k="${n}">${x}</button>`).join('')}</div></div>`).join('') : '<p class="mu" style="padding:10px 0;border-top:1px solid #d5dce8">등록한 강좌가 없습니다.</p>';
+    function draw() {
+      const T = D.teachers, all = new Set([...T, ...D.others].flatMap(x => x.courses.map(k => k.id)));
+      root.innerHTML = `<div class="cd"><div class="rw sb"><h2>선생님 현황</h2><button data-cm>공용 PIN 바꾸기</button></div><p class="mu" style="margin-top:4px">선생님 ${T.length}명 · 강좌 ${all.size}개</p></div>${T.map((x, i) => `<div class="cd" style="margin-top:12px"><div class="rw sb"><div><b style="font-size:19px">${E(x.name)}</b> ${x.admin ? '<span style="color:#1257b8;font-weight:700">관리자</span>' : ''} ${x.on ? '' : '<span style="color:#b3261e;font-weight:700">사용 중지</span>'}<p class="mu">번호 끝자리 ${E(x.tail)}${x.at ? ' · ' + E(x.at) + ' 등록' : ''} · 강좌 ${x.courses.length}개</p></div><div class="rw"><button data-a="${i}">${x.admin ? '관리자 해제' : '관리자로 지정'}</button><button data-s="${i}"${x.on ? ' class="bd"' : ''}>${x.on ? '사용 중지' : '다시 사용'}</button><button data-p="${i}">PIN 바꾸기</button></div></div><form data-f="${i}" class="rw" style="margin-top:10px" hidden><input type="password" inputmode="numeric" maxlength="8" placeholder="새 PIN (010 뺀 8자리)" aria-label="${E(x.name)} 새 PIN" autocomplete="off" style="flex:1 1 200px;width:auto"><button class="mn">저장</button></form><div style="margin-top:12px">${cs(x.courses)}</div></div>`).join('')}${D.others.map(x => `<div class="cd" style="margin-top:12px"><b style="font-size:19px">${E(x.name)}</b> <span class="mu">아직 등록하지 않은 강사</span><div style="margin-top:12px">${cs(x.courses)}</div></div>`).join('')}`;
+    }
+    const send = async (name, set, done) => { try { D = await api.call('staffSet', { name, set }); draw(); api.toast(done); } catch (x) { api.toast(api.why(x)); } };
+    root.onclick = async e => {
+      const b = e.target.dataset, T = D?.teachers; if (b.o) return open(b.o, b.k);
+      if (b.a && await api.ask(T[b.a].admin ? '관리자 권한을 해제할까요?' : '관리자로 지정할까요?', `${T[b.a].name} 선생님은 ${T[b.a].admin ? '본인 강좌만 볼 수 있게 됩니다.' : '모든 선생님의 강좌와 서류를 볼 수 있게 됩니다.'}`, T[b.a].admin ? '해제' : '지정')) send(T[b.a].name, { admin: !T[b.a].admin }, '권한을 바꿨습니다.');
+      if (b.s && await api.ask(T[b.s].on ? '사용을 중지할까요?' : '다시 사용하게 할까요?', T[b.s].on ? `${T[b.s].name} 선생님은 로그인할 수 없게 됩니다. 강좌와 출결 기록은 그대로 남습니다.` : `${T[b.s].name} 선생님이 다시 로그인할 수 있습니다.`, T[b.s].on ? '사용 중지' : '다시 사용')) send(T[b.s].name, { on: !T[b.s].on }, '상태를 바꿨습니다.');
+      if (b.p) { const f = root.querySelector(`[data-f="${b.p}"]`); f.hidden = !f.hidden; if (!f.hidden) f.querySelector('input').focus(); }
+      if ('cm' in b) { root.innerHTML = `<form class="cd" data-c style="max-width:520px;margin:auto"><h2>공용 PIN 바꾸기</h2><p class="mu" style="margin:6px 0 14px">새 선생님 등록과 처음 쓰는 기기 확인에 쓰는 번호입니다. 이미 쓰던 기기는 그대로 로그인됩니다.</p><label>새 공용 PIN<small>숫자 6~8자리</small><input inputmode="numeric" maxlength="8" autocomplete="off"></label><p class="er" role="status"></p><div class="rw"><button class="mn" style="flex:1">저장</button><button type="button" data-bk>취소</button></div></form>`; root.querySelector('[data-bk]').onclick = draw; }
+    };
+    root.onsubmit = async e => {
+      e.preventDefault(); const f = e.target, v = f.querySelector('input').value.trim(), i = f.dataset.f;
+      if (i) { if (!/^\d{8}$/.test(v)) return api.toast('PIN은 010을 뺀 숫자 8자리입니다.'); const me = D.teachers[i].name === api.me(); await send(D.teachers[i].name, { pin: v }, 'PIN을 바꿨습니다.' + (me ? ' 새 PIN으로 다시 로그인해 주세요.' : '')); return; }
+      const m = f.querySelector('.er'); if (!/^\d{6,8}$/.test(v)) return m.textContent = '숫자 6~8자리로 넣어 주세요.'; try { await api.call('common', { common: v }); draw(); api.toast('공용 PIN을 바꿨습니다.'); } catch (x) { m.textContent = api.why(x); }
+    };
+    api.call('staff').then(j => { D = j; draw(); }, x => { root.innerHTML = `<div class="cd"><p class="er">${E(api.why(x))}</p></div>`; });
+  }
+
+  function mount(el, api, opt = {}) {
     style(); let D = null, F = null; const root = document.createElement('div'); root.className = 'cu'; el.replaceChildren(root); const q = s => root.querySelector(s), qa = s => [...root.querySelectorAll(s)];
     const wait = t => root.innerHTML = `<div class="cd"><p role="status">${E(t)}</p></div>`, fail = (x, go) => { root.innerHTML = `<div class="cd"><p class="er">${E(api.why(x))}</p><button>다시 불러오기</button></div>`; q('button').onclick = go; };
     async function load() { wait('강좌를 불러오고 있습니다.'); try { D = await api.call('courses'); list(); } catch (x) { fail(x, load); } }
@@ -103,11 +128,11 @@ const CourseUI = (() => {
       const fr = q('iframe'), msg = t => q('[data-m]').textContent = t; let pages = [];
       const fit = () => { const w = q('.vw')?.clientWidth; if (!w) return; const s = Math.min(1, w / 810), h = pages.length * 1141; fr.style.height = h + 'px'; fr.style.transform = `translateX(${Math.max(0, (w - 810) / 2)}px) scale(${s})`; q('.vw').style.height = h * s + 'px'; };
       const go = n => { kind = n; pages = Docs.make(n, x); qa('[data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === n)); fr.srcdoc = Docs.html(pages, Docs.title(n, x)); msg(n === 'attend' && !x.students.length ? '수강생이 없어 이름 칸이 비어 있습니다. 목록의 ‘고치기’에서 수강생을 골라 주세요.' : ''); fit(); }; new ResizeObserver(fit).observe(q('.vw')); go(kind);
-      q('[data-back]').onclick = () => load(); qa('[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
+      q('[data-back]').onclick = () => opt.back ? opt.back() : load(); qa('[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
       const print = () => { const w = fr.contentWindow; w.focus(); w.print(); };
       qa('[data-dn]').forEach(b => b.onclick = async () => { const n = Docs.title(kind, x), t = b.dataset.dn; if (t === 'print') return print(); b.disabled = true; msg('파일을 만들고 있습니다.'); try { if (t === 'hwpx') { Docs.save(Docs.hwpx(pages), n + '.hwpx'); msg('한글 파일을 내려받았습니다.'); } else { const f = await Docs.pdf(pages); if (f) { Docs.save(f, n + '.pdf'); msg('PDF를 내려받았습니다.'); } else { msg('이 브라우저에서는 인쇄 창에서 ‘PDF로 저장’을 골라 주세요.'); print(); } } } catch (e) { console.warn(e); msg('파일을 만들지 못했습니다. ‘인쇄’에서 PDF로 저장해 주세요.'); } b.disabled = false; });
     }
-    load(); return { reload: load };
+    opt.doc ? docs(opt.doc, opt.kind) : load();
   }
-  return { mount, register, schedule, keywords, contents };
+  return { mount, register, staff, schedule, keywords, contents };
 })();
