@@ -66,7 +66,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v16"></script><script src="hwpx-tpl.js?v=26.12.30v16"></script><script src="docs.js?v=26.12.30v16"></script><script src="course.js?v=26.12.30v16"></script>
+<script src="config.js?v=26.12.30v17"></script><script src="hwpx-tpl.js?v=26.12.30v17"></script><script src="docs.js?v=26.12.30v17"></script><script src="course.js?v=26.12.30v17"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
@@ -76,10 +76,10 @@ const OUT = ['결석', '인정결석', '공결'], ST = ['출석', '지각', '조
 const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', weak: '선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', setup: '출결DB의 처음 설정이 필요합니다.', input: '입력한 내용을 확인해 주세요.', gone: '명단에서 이 학생을 찾지 못했습니다.', server: '출결DB를 읽지 못했습니다.', action: '구글 시트의 Apps Script에 Course 파일을 추가하고 새 버전으로 배포해 주세요.', newdev: '이 기기는 처음입니다. 공용 PIN도 함께 넣어 주세요.', guest: '공용 PIN으로는 선생님 등록만 할 수 있습니다. 본인 PIN을 넣어 주세요.', duppin: '이미 등록된 PIN입니다.', dupname: '이미 등록된 이름입니다. 구분할 수 있게 넣어 주세요.', noday: '그 수업일을 찾지 못했습니다. 목록에서 다시 들어와 주세요.', dupday: '그 날짜에는 이미 이 강좌의 수업이 있습니다.', lastday: '하나뿐인 수업일은 휴강으로 뺄 수 없습니다. 날짜를 변경해 주세요.', hasrec: '이미 출결 기록이 있는 날입니다.', moved: '이미 다른 강의로 지정되었거나 지워진 출결입니다. 목록을 새로 불러와 주세요.', nocourse: '강좌를 찾지 못했습니다.', owner: '이 강좌의 강사나 관리자만 고칠 수 있습니다.', holiday: '휴일이 들어 있습니다. ‘일정과 내용 만들기’를 다시 눌러 주세요.', admin: '관리자만 할 수 있습니다.', fixed: '관리자는 고정되어 있어 바꿀 수 없습니다.', samepin: '공용 PIN은 선생님 개인 PIN과 달라야 합니다.', hours: '날짜별 시간의 합이 하루 시수·총 시수와 맞지 않습니다. 일정을 다시 만들어 주세요.' };
 let ses = JSON.parse(sessionStorage.getItem('ft') || 'null'), cfg = {}, courses = [], cf = 'today', students = [], recs = {}, day = '', filter = '', tab = 'day', papers = null, zoom = 0, touched = Date.now(), seen = 0;
 async function call(action, body = {}) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), 25000);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 75000);
   try { const r = await fetch(WEBAPP, { method: 'POST', body: JSON.stringify({ action, key: ses?.key, ...body }), signal: c.signal }), j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j; } finally { clearTimeout(t); }
 }
-const why = e => REASON[e?.code] || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요.';
+const why = e => REASON[e?.code] || (e?.name === 'AbortError' ? '구글 시트 응답이 평소보다 많이 늦습니다. 기기나 인터넷 문제가 아니니 잠시 뒤 다시 시도해 주세요.' : '') || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요.';
 let tt; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500); }
 function ask(t, b, y) { $('at').textContent = t; $('ab').textContent = b; $('ay').textContent = y; $('ask').showModal(); return new Promise(r => { $('ay').onclick = () => { r(true); $('ask').close(); }; $('ask').onclose = () => { if (!$('ask').open) r(false); }; }); }
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());

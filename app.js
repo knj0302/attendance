@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v16'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v17'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -24,17 +24,17 @@ async function lockGet(s, k) { const v = await box.get(s, k); return v ? JSON.pa
 const OUT = ['결석', '인정결석', '공결'];
 const conf = k => JSON.parse(localStorage.getItem('fa-' + k) || 'null'), keep = (k, v) => localStorage.setItem('fa-' + k, JSON.stringify(v));
 let link = conf('link'), cfg = { school: '얼굴인식 출결', late: {}, strict: .45 }, students = new Map(), server = {}, queue = [], faces = new Map(), online = null, loaded = false, today = dayOf();
-// 로그인 전 화면에도 나오는 안내라 내부 구조는 적지 않고 코드로만 남긴다 (A1 접속·배포 권한, A2 Code.gs 이전 버전, A3 시트 읽기 오류, A4 처음 설정 안 함)
+// 로그인 전 화면에도 나오는 안내라 내부 구조는 적지 않고 코드로만 남긴다 (A1 접속·배포 권한, A2 Code.gs 이전 버전, A3 시트 읽기 오류, A4 처음 설정 안 함, A5 응답 지연)
 const OLDCODE = '출결DB 프로그램이 이전 버전입니다. 관리자에게 알려 주세요. (A2)';
 const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', setup: '출결DB의 처음 설정이 필요합니다. (A4)', action: OLDCODE, input: '입력한 내용을 확인해 주세요.', dupno: '다른 학생이 쓰고 있는 학번입니다.', dupphone: '다른 학생이 쓰고 있는 핸드폰 번호입니다.', gone: '명단에서 이 학생을 찾지 못했습니다. ‘명단 새로 불러오기’를 눌러 주세요.', vault: '다른 태블릿에서 보관 암호를 새로 정했습니다. ‘구글 시트 보관’을 다시 눌러 새 암호를 넣어 주세요.', weak: '공용 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', server: '출결DB를 읽지 못했습니다. (A3)', file: '올릴 수 없는 파일입니다. PDF, 사진, 한글, 워드 파일을 10MB까지 올릴 수 있습니다.', many: '강의계획서는 10개까지 보관합니다. 쓰지 않는 파일을 먼저 삭제해 주세요.', drive: '드라이브 권한이 필요합니다. PC의 구글 시트에서 [출결관리] → [드라이브 권한 허용]을 한 번 눌러 주세요.', nofile: '파일을 찾지 못했습니다. ‘새로 불러오기’를 눌러 주세요.', newdev: '이 기기는 처음입니다. 공용 PIN도 함께 넣어 주세요.', guest: '공용 PIN으로는 선생님 등록만 할 수 있습니다. 본인 PIN을 넣어 주세요.', duppin: '이미 등록된 PIN입니다.', dupname: '이미 등록된 이름입니다. 구분할 수 있게 넣어 주세요.', noday: '그 수업일을 찾지 못했습니다. 목록에서 다시 들어와 주세요.', dupday: '그 날짜에는 이미 이 강좌의 수업이 있습니다.', lastday: '하나뿐인 수업일은 휴강으로 뺄 수 없습니다. 날짜를 변경해 주세요.', hasrec: '이미 출결 기록이 있는 날입니다.', moved: '이미 다른 강의로 지정되었거나 지워진 출결입니다. 목록을 새로 불러와 주세요.', nocourse: '강좌를 찾지 못했습니다. 목록을 새로 불러와 주세요.', owner: '이 강좌의 강사나 관리자만 고칠 수 있습니다.', holiday: '휴일이 들어 있습니다. ‘일정과 내용 만들기’를 다시 눌러 주세요.', admin: '관리자만 할 수 있습니다.', fixed: '관리자는 고정되어 있어 바꿀 수 없습니다.', samepin: '공용 PIN은 선생님 개인 PIN과 달라야 합니다.', hours: '날짜별 시간의 합이 하루 시수·총 시수와 맞지 않습니다. 일정을 다시 만들어 주세요.' };
 async function call(action, body = {}, to = link) {
-  const c = new AbortController(), t = setTimeout(() => c.abort(), /^file/.test(action) ? 180000 : 25000);
+  const c = new AbortController(), t = setTimeout(() => c.abort(), /^file/.test(action) ? 180000 : 75000);
   try {
     const r = await fetch(to.url, { method: 'POST', body: JSON.stringify({ action, key: to.key, ...body }), signal: c.signal }), j = await r.json();
     if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j;
   } finally { clearTimeout(t); }
 }
-const why = e => REASON[e?.code] || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요. (A1)';
+const why = e => REASON[e?.code] || (e?.name === 'AbortError' ? '구글 시트 응답이 평소보다 많이 늦습니다. 기기나 인터넷 문제가 아니니 잠시 뒤 다시 시도해 주세요. (A5)' : '') || '출결DB에 접속하지 못했습니다. 인터넷 연결을 확인해 주세요. (A1)';
 function take(j) {
   courses = j.courses || []; cfg = j.config; students = new Map(j.students.map(s => [s.no, s])); if (j.date === today) server = j.records;
   keep('cache', { courses, config: cfg, students: j.students, date: j.date, records: j.records }); online = loaded = true; paint();
