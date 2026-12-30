@@ -1,11 +1,11 @@
-// 강의계획서 읽기: PDF·한글(hwp, hwpx)·워드 파일을 이 기기 안에서 풀어 강좌명, 강사, 기간, 수업일을 찾는다.
+// 강좌 서류(개설신청서·학습계획서·출석부·출강표) 읽기: PDF·한글(hwp, hwpx)·워드 파일을 이 기기 안에서 풀어 강좌명, 강사, 기간, 수업일을 찾는다.
 // 찾은 내용은 화면에 채워 보여 줄 뿐이고, 선생님이 확인하고 저장해야 반영된다.
 const u16 = (b, p) => b[p] | b[p + 1] << 8, u32 = (b, p) => (b[p] | b[p + 1] << 8 | b[p + 2] << 16 | b[p + 3] << 24) >>> 0;
 const fail = code => { throw Object.assign(new Error(code), { plan: code }); };
-async function inflate(b) { // 한글 파일은 압축 뒤에 군더더기 바이트가 붙기도 해서, 풀린 만큼은 살린다
-  const s = new DecompressionStream('deflate-raw'), w = s.writable.getWriter(); w.write(b).catch(() => {}); w.close().catch(() => {}); const r = s.readable.getReader(), out = []; let n = 0;
-  try { for (;;) { const { done, value } = await r.read(); if (done) break; out.push(value); if ((n += value.length) > 6e7) fail('big'); } } catch (e) { if (e.plan || !n) throw e; }
-  const a = new Uint8Array(n); let p = 0; for (const x of out) { a.set(x, p); p += x.length; } return a;
+async function inflate(b) { // 한글 파일은 압축 뒤에 군더더기 바이트가 붙기도 한다. 그대로 풀면 브라우저가 뒷부분을 버리므로, 끝을 조금씩 잘라 딱 맞는 곳을 찾는다
+  const once = async d => { const s = new DecompressionStream('deflate-raw'), w = s.writable.getWriter(); w.write(d).catch(() => {}); w.close().catch(() => {}); const r = s.readable.getReader(), out = []; let n = 0, ok = true; try { for (;;) { const { done, value } = await r.read(); if (done) break; out.push(value); if ((n += value.length) > 6e7) fail('big'); } } catch (e) { if (e.plan) throw e; ok = false; } return { out, n, ok }; };
+  let best = null; for (let k = 0; k <= 16 && k < b.length; k++) { const x = await once(k ? b.subarray(0, b.length - k) : b); if (!best || x.ok || x.n > best.n) best = x; if (x.ok) break; }
+  if (!best?.n) fail('empty'); const a = new Uint8Array(best.n); let p = 0; for (const x of best.out) { a.set(x, p); p += x.length; } return a;
 }
 
 // ── 한글 5.0(hwp): 복합 문서 안의 BodyText/Section 기록을 읽는다
@@ -43,7 +43,8 @@ function grid(cells) { const g = []; cells.forEach(c => { c.s = c.s.trim(); for 
 function zip(b) {
   let e = b.length - 22; while (e >= 0 && u32(b, e) !== 0x06054b50) e--; if (e < 0) fail('kind'); const F = {}; let p = u32(b, e + 16);
   for (let i = u16(b, e + 10); i-- && u32(b, p) === 0x02014b50;) { const nl = u16(b, p + 28); F[new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl))] = { m: u16(b, p + 10), n: u32(b, p + 20), o: u32(b, p + 42) }; p += 46 + nl + u16(b, p + 30) + u16(b, p + 32); }
-  return { names: Object.keys(F), async xml(n) { const f = F[n]; if (!f) return null; const s = f.o + 30 + u16(b, f.o + 26) + u16(b, f.o + 28), d = b.subarray(s, s + f.n), x = new DOMParser().parseFromString(new TextDecoder().decode(f.m ? await inflate(d) : d), 'application/xml'); return x.querySelector('parsererror') ? null : x; } };
+  const raw = async n => { const f = F[n]; if (!f) return null; const s = f.o + 30 + u16(b, f.o + 26) + u16(b, f.o + 28), d = b.subarray(s, s + f.n); return f.m ? inflate(d) : d; };
+  return { names: Object.keys(F), raw, async xml(n) { const d = await raw(n); if (!d) return null; const x = new DOMParser().parseFromString(new TextDecoder().decode(d), 'application/xml'); return x.querySelector('parsererror') ? null : x; } };
 }
 const kids = (e, n) => [...e.children].filter(x => x.localName === n), num = v => Number(v) || 0;
 function words(e) { let s = ''; for (const x of e.children) { if (x.localName === 'tbl') continue; if (x.localName === 't') s += x.textContent; else if (x.localName === 'tab') s += ' '; else if (x.localName === 'br' || x.localName === 'lineBreak') s += '\n'; else if (x.localName !== 'Fallback') s += words(x); } return s; }
@@ -84,14 +85,14 @@ const people = s => s.split(/[,，·\/、&]|\s{2,}|\s+및\s+|\s(?=[가-힣]{2,4}
 
 function course(B, file, now) {
   const L = B.flatMap(lines).map(s => s.replace(/\u00a0/g, ' ').trim()).filter(Boolean), all = L.join('\n'), warn = [], c = { warn };
-  c.name = first(L, 'name').replace(/\s+/g, ' '); if (!c.name) { const t = all.match(/[<《〈「\[]?\s*([^\n<《〈「\[]{2,60}?)\s*(?:방과후\s*)?(?:학습|수업|강의|교육)?\s*계획서/); c.name = t ? t[1].trim() : ''; }
-  c.teachers = [...new Set(people(first(L, 'who')))].slice(0, 10); c.project = first(L, 'project'); c.rate = (first(L, 'rate').match(/\d[\d,]{3,}/) || [''])[0].replace(/,/g, ''); ['aim', 'method', 'place', 'topic'].forEach(k => c[k] = first(L, k)); c.pick = first(L, 'pick').replace(/\s*신청자+\s*$/, ''); c.total = num((all.match(/총\s*(\d{1,3})\s*시간/) || [])[1]);
+  c.name = first(L, 'name').replace(/\s+/g, ' '); if (!c.name) { const t = all.match(/[<《〈「\[]?\s*([^\n<《〈「\[]{2,60}?)\s*(?:방과후\s*)?(?:학습|수업|강의|교육)?\s*계획서/); c.name = t && !/강좌명|운영목표|^[\s\d()]*(학년도|학습|수업|강의|교육|방과후|특기적성|프로그램|년|기|\s)+$/.test(t[1]) ? t[1].replace(/^[<\s]+/, '').trim() : ''; }
+  c.teachers = [...new Set(people(first(L, 'who')))].slice(0, 10); c.project = first(L, 'project'); c.rate = (first(L, 'rate').match(/\d[\d,]{3,}/) || [''])[0].replace(/,/g, ''); ['aim', 'method', 'place', 'topic'].forEach(k => c[k] = first(L, k)); { const k = first(L, 'pick'), m = k.match(/^신청자\s*\((.*)\)$/); c.pick = (m ? m[1] : k.replace(/\s*신청자+\s*$/, '')).replace(/\s*(\d+)\s*명$/, (_, n) => { c.size = n; return ''; }).trim(); } c.daily = num((all.match(/1\s*일\s*(\d{1,2})\s*시간/) || [])[1]); c.total = num((all.match(/총\s*(\d{1,3})\s*시간/) || [])[1]);
   const tm = file.match(/(?<!\d)(\d)\s*기(?![가-힣])/) || all.match(/(?<!\d)(\d)\s*기\s*방과후/); c.term = tm ? tm[1] + '기' : '';
   // 날짜표: ‘일자’ 칸이 있는 표를 먼저 찾고, 없으면(PDF) 날짜로 시작하는 줄을 읽는다
   const rows = []; let form = '';
   for (const b of B) { if (!b.g) continue; const hi = b.g.findIndex(r => r.some(x => /^(수업|강의|교육)?\s*(일\s*자|날\s*짜|월\s*일|일\s*시|일\s*정|요\s*일)/.test(x.s))); if (hi < 0) continue;
     const H = b.g[hi], di = H.findIndex(x => /^(수업|강의|교육)?\s*(일\s*자|날\s*짜|월\s*일|일\s*시|일\s*정|요\s*일)/.test(x.s)), ti = H.findLastIndex(x => /시\s*간|시\s*수/.test(x.s) && x !== H[di]), wi = H.findIndex(x => /강\s*사|담\s*당|지도\s*교사/.test(x.s)), ci = H.findIndex(x => /^(교육|수업|학습|강의)?\s*(내\s*용|주\s*제|단\s*원)/.test(x.s)), xi = H.findIndex((x, i) => i !== ci && /세\s*부|방\s*법/.test(x.s));
-    b.g.slice(hi + 1).forEach(r => { const x = r[di]; if (!x?.s || x === H[di]) return; rows.push({ key: x, s: x.s, hc: ti >= 0 ? r[ti] : null, h: ti >= 0 ? hoursOf(r[ti]?.s || '') : 0, t: wi >= 0 ? people(r[wi]?.s || '') : [], a: ci >= 0 ? r[ci]?.s : '', b: xi >= 0 ? r[xi]?.s : '' }); }); }
+    b.g.slice(hi + 1).forEach(r => { const x = r[di]; if (!x?.s || x === H[di]) return; rows.push({ key: x, s: x.s, hc: ti >= 0 ? r[ti] : null, h: ti >= 0 ? hoursOf(r[ti]?.s || '') : 0, t: wi >= 0 ? people(r[wi]?.s || '') : c.teachers.filter(t => x.s.includes(t)), a: ci >= 0 ? r[ci]?.s : '', b: xi >= 0 ? r[xi]?.s : '' }); }); }
   if (!rows.length) L.forEach(s => { if (RX.term.test(s) || /[~∼–]\s*(?:20\d\d|\d{1,2}\s*[.\/월])/.test(s)) return; const d = dates(s)[0]; let rest, key;
     if (d && d.i <= 14 && /^[\s\d.\-]*$/.test(s.slice(0, d.i))) { key = s.slice(d.i, d.e); rest = s.slice(d.e); } else { const w = s.match(/^\s*\d{1,3}\s{1,}([월화수목금토일])(?:요일)?(?=\s)/); if (!w) return; key = w[1]; rest = s.slice(w[0].length); }
     const n = rest.trim().match(/(?:^|\s)(\d{1,2}\s*(?:시간|h|H)?)$/), h = n ? hoursOf(n[1]) : 0; rows.push({ key: {}, s: key, hc: {}, h, t: c.teachers.filter(t => rest.includes(t)), line: true, ...(([a, b]) => ({ a, b }))((n ? rest.trim().slice(0, -n[1].length) : rest).trim().split(/\s{3,}/).filter(x => !c.teachers.includes(x.trim()))) }); });
@@ -115,9 +116,73 @@ function course(B, file, now) {
   return c;
 }
 
-export async function readPlan(bytes, file, now = new Date().getFullYear()) {
-  const ext = file.split('.').pop().toLowerCase(), B = ext === 'pdf' ? await pdf(bytes) : ext === 'hwp' ? await (u32(bytes, 0) === 0x04034b50 ? office(bytes, 'hwpx') : hwp(bytes)) : ext === 'hwpx' || ext === 'docx' ? await office(bytes, ext) : fail('image');
-  // 한 파일에 강좌명이 여러 번 나오면 강좌별로 나눈다. 강좌명 앞의 제목·담당 줄도 그 강좌의 것으로 본다
+// ── 서류 묶음: 파일 이름은 보지 않고 내용의 제목으로 어떤 서류인지 가린다
+const flat = s => String(s || '').replace(/\s/g, ''), TITLE = [['app', /개설(강좌)?신청서/], ['plan', /(학습|수업|강의|교육)계획서/], ['lecture', /출강표/], ['attend', /출석부/]];
+async function sniff(b, depth = 0) { // 압축 파일이면 풀어서 그 안의 서류를 모두 꺼낸다
+  if (b.length > 4 && u32(b, 0) === 0xe011cfd0) return [await hwp(b)]; if (b[0] === 37 && b[1] === 80 && b[2] === 68) return [await pdf(b)];
+  if (u32(b, 0) !== 0x04034b50) fail('kind'); const z = zip(b); if (z.names.some(n => /^Contents\/section\d+\.xml$/i.test(n))) return [await office(b, 'hwpx')]; if (z.names.includes('word/document.xml')) return [await office(b, 'docx')];
+  if (depth) fail('kind'); const L = z.names.filter(n => !/\/$|^__MACOSX|(^|\/)[.~]/.test(n)).slice(0, 40), out = []; let err; for (const n of L) { try { out.push(...await sniff(await z.raw(n), 1)); } catch (e) { console.warn(n, e); err = e; } } if (!out.length) throw err || Object.assign(new Error('empty'), { plan: 'empty' }); return out;
+}
+function split(B) { // 한 파일에 여러 서류가 이어져 있으면 제목마다 끊는다. 출석부·출강표는 작은 제목과 큰 제목이 한 쌍이다
+  const out = []; let cur = null, body = 0; for (const b of B) {
+    const small = b.g && [...new Set(b.g.flat())].filter(c => c.s).length <= 2, t = !b.g || small ? lines(b).filter(s => s.length < 90).map(flat) : [], k = TITLE.find(([, r]) => t.some(s => r.test(s)))?.[0];
+    if (k && (!cur || !cur.kind || body > 0)) { cur = { kind: k, B: [] }; out.push(cur); body = 0; } else if (k && cur.kind === 'attend' && k === 'lecture') cur.kind = k; if (!cur) out.push(cur = { kind: '', B: [] }); cur.B.push(b); if (b.g && !small) body++; else if (b.row && /^\s*\d{1,3}\s/.test(b.p)) body++;
+  }
+  return out.filter(x => x.kind || x.B.some(b => first(lines(b), 'name'))).map(x => ({ ...x, kind: x.kind || 'plan' }));
+}
+const schoolYear = (L, file) => { const m = L.map(s => s.match(/(20\d\d)\s*(?:학년도|년)/)).find(Boolean); return m ? num(m[1]) : 0; }, termOf = L => { const m = L.map(s => s.match(/(?<!\d)(\d)\s*기(?![가-힣])/)).find(Boolean); return m ? m[1] + '기' : ''; };
+// ‘월(9.29, 10.13, 20, 11.3)’처럼 달을 생략한 날짜, ‘01.18~02.05(15일)’ 같은 기간, ‘월, 수’ 요일만 적은 것을 모두 읽는다
+function when(s, y) {
+  const o = { list: [], from: '', to: '', week: '', n: num((s.match(/(\d{1,3})\s*일\s*\)/) || [])[1]) }, Y = m => y + (m < 3 ? 1 : 0), d = dates(s); if (/[~∼–]/.test(s) && d.length >= 2) { o.from = iso(d[0].y || Y(d[0].m), d[0].m, d[0].d); o.to = iso(d[1].y || Y(d[1].m), d[1].m, d[1].d); return o; }
+  let m = 0; for (const x of s.replace(/\d+\s*일\s*\)/, '').matchAll(/(?:(\d{1,2})\s*[.\/월]\s*)?(\d{1,2})(?!\s*[.\/월]?\s*\d)(?!\s*시)/g)) { if (x[1]) m = num(x[1]); if (m && x[2] <= 31) { const v = iso(Y(m), m, num(x[2])); if (v) o.list.push(v); } }
+  o.list = [...new Set(o.list)].sort(); o.week = [...new Set((s.match(/(?<![가-힣])[월화수목금토일](?=요일|[,\s·(]|$)/g) || []))].join(''); return o;
+}
+const FLD = [['name', /^(과목|강좌|강좌명|과목명)$/], ['who', /^(담당|담당강사|담당교사|강사|강사명)$/], ['pick', /^(대상|수강대상)$/], ['size', /^(인원|모집인원|수강인원)$/], ['mode', /^운영형태$/], ['when', /^(진행날짜|운영기간|교육기간|수업기간|진행기간|기간)$/], ['daily', /^(일당|1일|일일|하루)?(수업)?(시간|시수)$/], ['total', /^총(수업)?(시수|시간)$/], ['fee', /^(예상)?수강료(\(원\))?$/], ['fund', /^지원금$/], ['book', /^교재/], ['place', /^(수업|교육)?장소$/], ['goal', /^(수업|교육)?목표$/]];
+function appDoc(B) { // 개설신청서: 한 표에 강좌가 열마다 하나씩, 여러 개 들어 있을 수 있다
+  const L = B.flatMap(lines).map(s => s.trim()).filter(Boolean), y = schoolYear(L), term = termOf(L), out = []; let T = B.filter(b => b.g).map(b => b.g).find(g => g.some(r => r.some(c => FLD[0][1].test(flat(c.s))))); if (!T) { const R = B.filter(b => b.row).map(b => b.p.trim().split(/\s{3,}/).map(s => ({ s }))); if (R.some(r => FLD[0][1].test(flat(r[0]?.s)))) T = R; } if (!T) return out;
+  const nr = T.find(r => r.some(c => FLD[0][1].test(flat(c.s)))), lc = nr.findLastIndex(c => FLD[0][1].test(flat(c.s))), cols = [...new Set(nr.slice(lc + 1))].filter(c => c.s.trim()).map(c => nr.indexOf(c));
+  for (const k of cols) {
+    const f = {}, ranges = []; for (const r of T) { const lab = [...new Set(r.slice(0, lc + 1))].map(c => flat(c.s)), v = (r[k]?.s || '').replace(/[ \t]+/g, ' ').trim(), h = FLD.find(([, x]) => lab.some(s => x.test(s))); if (h && v && !(h[0] in f)) f[h[0]] = v; const g = lab.map(s => s.match(/^(\d+)(?:~(\d+))?차시/)).find(Boolean); if (g && v) ranges.push({ a: num(g[1]), b: num(g[2] || g[1]), l: v.split('\n').filter(s => !/^[\d\s.~\/()월일]+$/.test(s)).join(', ') }); }
+    if (!f.name) continue; const w = when(f.when || '', y || new Date().getFullYear()); out.push({ kind: 'app', name: f.name.replace(/\s+/g, ' '), year: y, term, teachers: people(f.who || ''), pick: f.pick || '', size: (f.size || '').replace(/\D/g, ''), mode: f.mode || '', daily: num((f.daily || '').match(/\d+/)?.[0]), total: num((f.total || '').match(/\d+/)?.[0]), fee: f.fee || '', fund: f.fund || '', book: f.book || '', place: f.place || '', goal: (f.goal || '').replace(/\s*\n\s*/g, ' '), when: w, from: w.from || w.list[0] || '', to: w.to || w.list.at(-1) || '', ranges, days: w.list.map(d => ({ d, h: 0, t: '', title: '', detail: '' })), warn: [] });
+  } return out;
+}
+const ALL = B => B.flatMap(b => b.g ? [...new Set(b.g.flat())].filter(c => c.s).flatMap(c => c.s.split('\n')) : b.p.split('\n')).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+function bookDoc(B, kind) { // 출석부·출강표: 과목명, 지도교사, 날짜, 학생 이름. 출결 표시는 읽지 않는다(시트의 기록이 원본)
+  const L = ALL(B), y0 = schoolYear(L), o = { kind, name: '', year: y0, term: termOf(L), teachers: [], days: [], roster: [], warn: [], from: '', to: '' }, tl = L.find(s => /지\s*도\s*교\s*사\s*[:：]/.test(s)) || '';
+  const who = (tl.split(/지\s*도\s*교\s*사\s*[:：]/)[1] || '').replace(/\(\s*인\s*\).*/, '').trim(); o.teachers = people(who.replace(/^([가-힣])\s([가-힣])\s?([가-힣])?$/, (_, a, b, c) => a + b + (c || ''))); const t0 = o.teachers[0] || '';
+  if (kind === 'lecture') o.name = (L.map(s => s.match(/지\s*도\s*과\s*목\s*[:：]\s*(.*?)(?:\s*지\s*도\s*기\s*간|$)/)?.[1]).find(Boolean) || L.map(s => s.match(/^\(\s*(.+?)\s*\)\s*강사\s*수업/)?.[1]).find(Boolean) || '').trim(); else o.name = (L.find(s => /출석부$/.test(s) && !/방과후\s*수업\s*출석부$/.test(s)) || '').replace(/\s*출석부$/, '').trim();
+  const pl = L.find(s => /20\d\d\s*년\s*\d{1,2}\s*월.*[\-~]/.test(s)) || L.find(s => /지\s*도\s*기\s*간/.test(s)) || '', pd = dates(pl), py = num((pl.match(/(20\d\d)\s*년/) || [])[1]), base = pd[0] ? (py || (y0 || new Date().getFullYear()) + (pd[0].m < 3 ? 1 : 0)) : 0; if (pd[0] && pd.length > 1) { o.from = iso(base, pd[0].m, pd[0].d); o.to = iso(base + (pd[1].m < pd[0].m ? 1 : 0), pd[1].m, pd[1].d); }
+  const seen = new Map(), ds = []; for (const b of B) { if (!b.g) continue; const g = b.g;
+    if (kind === 'attend') { const h = g.findIndex(r => r.some(c => /^성명$|^이름$/.test(flat(c.s)))); if (h < 0) continue; const nc = g[h].findIndex(c => /^성명$|^이름$/.test(flat(c.s))), gc = g[h].findIndex(c => /^학년$/.test(flat(c.s))), cc = g[h].findIndex(c => /^반$/.test(flat(c.s))); let m = 0; (g[h + 2] || []).forEach((c, i) => { if (i <= nc) return; const mm = num(g[h + 1]?.[i]?.s); if (mm >= 1 && mm <= 12) m = mm; const v = num(c.s); if (m && v >= 1 && v <= 31 && c !== g[h][i]) ds.push([m, v, 0]); }); g.slice(h + 3).forEach(r => { const n = r[nc]?.s.replace(/\s/g, ''); if (n && /^[가-힣a-zA-Z○*]{2,20}$/.test(n) && !/^비고$/.test(n) && r[nc] !== r[0]) seen.set([r[gc]?.s, r[cc]?.s, n].join(), { g: gc >= 0 ? r[gc].s.trim() : '', c: cc >= 0 ? r[cc].s.trim() : '', name: n }); }); }
+    else { const h = g.findIndex(r => r.some(c => /^교시월일$|^월일/.test(flat(c.s)))); if (h < 0) continue; const dc = g[h].flatMap((c, i) => /^교시월일$|^월일/.test(flat(c.s)) && g[h][i - 1] !== c ? [i] : []); g.slice(h + 1).forEach(r => dc.forEach((k, j) => { const d = dates(r[k]?.s || '')[0]; if (!d || !/월|[.\/]/.test(r[k].s)) return; const per = [...new Set(r.slice(k + 1, (dc[j + 1] ?? r.length + 1) - 1))].filter(c => !/^[-–]$/.test(c.s.trim())); ds.push([d.m, d.d, per.length, j]); })); }
+  }
+  if (!ds.length) for (const b of B) if (b.row && kind === 'lecture') dates(b.p).forEach(d => ds.push([d.m, d.d, 0, 0]));
+  if (kind === 'lecture') ds.sort((a, b) => (a[3] || 0) - (b[3] || 0)); let y = 0, m0 = 0; const first1 = ds[0]; if (first1) y = pd[0] && base ? base + (pd[0].m - first1[0] > 8 ? 1 : 0) : (y0 || new Date().getFullYear()) + (first1[0] < 3 ? 1 : 0);
+  ds.forEach(([m, d, h]) => { if (m0 && m < m0 - 6) y++; m0 = m; const v = iso(y, m, d); if (v) o.days.push({ d: v, h, t: t0, title: '', detail: '' }); }); o.days = [...new Map(o.days.map(x => [x.d, x])).values()].sort((a, b) => a.d < b.d ? -1 : 1); o.roster = [...seen.values()];
+  if (o.from && o.days.some(x => x.d < o.from || x.d > o.to)) o.warn.push('적힌 지도 기간과 날짜표가 다릅니다. 날짜표의 날짜를 따랐습니다.');
+  if (!o.from && o.days.length) { o.from = o.days[0].d; o.to = o.days.at(-1).d; } return o;
+}
+/** 파일 여러 개(압축 포함)를 읽어 강좌별로 묶는다. one이면(갱신) 모두 한 강좌의 서류로 본다. 돌려주는 값마다 docs에 서류별 원본이 들어 있다. */
+export async function readFiles(files, { now = new Date().getFullYear(), one = false } = {}) {
+  const P = []; let err; for (const f of files) { try { for (const B of await sniff(f.bytes)) for (const s of split(B)) { if (s.kind === 'app') P.push(...appDoc(s.B)); else if (s.kind === 'plan') P.push(...plans(s.B, f.name || '', now).map(c => ({ ...c, kind: 'plan' }))); else P.push(bookDoc(s.B, s.kind)); } } catch (e) { console.warn(f.name, e); err = e; } }
+  const live = P.filter(p => p.name || p.days.length || p.teachers.length || p.roster?.length); if (!live.length) { if (err && !P.length) throw err; fail(P.length ? 'blank' : 'nodoc'); }
+  const G = []; for (const k of ['plan', 'app', 'lecture', 'attend']) for (const p of live.filter(p => p.kind === k)) { let g = one ? G[0] : p.name ? G.find(g => flat(g.name) === flat(p.name)) : G.length === 1 ? G[0] : null; if (!g) G.push(g = { name: p.name, docs: [] }); g.docs.push(p); }
+  // 강좌가 하나씩뿐인데 제목만 조금 다르면(한쪽만 고친 경우) 같은 강좌로 본다
+  if (!one && G.length === 2) { const [a, b] = G, K = g => new Set(g.docs.map(d => d.kind)); if (![...K(b)].some(k => K(a).has(k)) && files.length === 1) { a.docs.push(...b.docs); G.pop(); } }
+  return G.map(g => ({ name: g.name, docs: g.docs, kinds: [...new Set(g.docs.map(d => d.kind))], ...join(g.docs) }));
+}
+// 서류마다 적힌 값을 한 강좌로 합친다. 계획서 → 신청서 → 출강표 → 출석부 순서로 먼저 있는 값을 쓴다
+function days2(D, k) { const m = new Map(); D.filter(d => d.kind === k).forEach(d => d.days.forEach(x => { const o = m.get(x.d); if (!o) m.set(x.d, { ...x }); else if (o.t !== x.t) o.two = true; })); return [...m.values()].sort((a, b) => a.d < b.d ? -1 : 1); }
+function join(D) {
+  const pick = n => D.map(d => d[n]).find(v => Array.isArray(v) ? v.length : v) || '', o = { warn: [...new Set(D.flatMap(d => d.warn || []))] }; for (const n of ['term', 'pick', 'size', 'mode', 'daily', 'total', 'fee', 'fund', 'book', 'place', 'goal', 'aim', 'method', 'topic', 'project', 'from', 'to']) o[n] = pick(n); o.teachers = [...new Set(D.flatMap(d => d.kind === 'plan' || d.kind === 'app' ? d.teachers : []))]; D.forEach(d => { if (d.kind === 'lecture' || d.kind === 'attend') d.teachers.forEach(t => o.teachers.includes(t) || o.teachers.push(t)); });
+  const src = Object.fromEntries(['plan', 'app', 'lecture', 'attend'].map(k => [k, days2(D, k)])), use = ['plan', 'lecture', 'attend', 'app'].find(k => src[k].length); o.src = src; o.use = use || ''; const by = new Map([...src.attend, ...src.lecture].map(x => [x.d, x])), hh = new Map(src.lecture.map(x => [x.d, x.h]));
+  o.days = (use ? src[use] : []).map(x => ({ ...x, h: x.h || hh.get(x.d) || o.daily || 0, t: x.t || by.get(x.d)?.t || '' })); if (o.days.length) { o.from = o.days[0].d; o.to = o.days.at(-1).d; }
+  const ros = new Map(D.flatMap(d => d.roster || []).map(r => [[r.g, r.c, r.name].join(), r])); o.roster = [...ros.values()]; o.ranges = D.find(d => d.ranges?.length)?.ranges || []; o.when = D.find(d => d.when)?.when || null;
+  // 다른 서류에 답이 있으면 그 안내는 지운다
+  o.warn = o.warn.filter(w => !(o.teachers.length && /강사 이름을 찾지/.test(w)) && !(o.days.length && /날짜표를 찾지|교육기간이 적혀/.test(w)) && !/강좌명을 찾지/.test(w)); if (!D.some(d => d.name)) o.warn.push('강좌명을 찾지 못했습니다. 직접 넣어 주세요.'); if (!o.teachers.length && !o.warn.some(w => /강사/.test(w))) o.warn.push('강사 이름을 찾지 못했습니다. 직접 넣어 주세요.');
+  const names = [...new Set(D.filter(d => d.name).map(d => flat(d.name)))]; if (names.length > 1) o.warn.push(`서류마다 과목명이 다릅니다: ${[...new Set(D.map(d => d.name).filter(Boolean))].join(' / ')}`); return o;
+}
+function plans(B, file, now) { // 한 계획서에 강좌명이 여러 번 나오면 강좌별로 나눈다. 강좌명 앞의 제목·담당 줄도 그 강좌의 것으로 본다
   const at = []; B.forEach((b, i) => { const n = first(lines(b), 'name'); if (n && at.at(-1)?.n !== n) at.push({ i, n }); }); const cut = at.map((a, k) => { if (!k) return 0; let i = a.i; while (i - 1 > at[k - 1].i && !B[i - 1].g && !(B[i - 1].row && dates(B[i - 1].p)[0]?.i <= 14)) i--; return i; });
   return (at.length > 1 ? cut.map((s, k) => B.slice(s, cut[k + 1])) : [B]).map(x => course(x, file, now));
 }
