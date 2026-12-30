@@ -86,7 +86,7 @@ const people = s => s.split(/[,，·\/、&]|\s{2,}|\s+및\s+|\s(?=[가-힣]{2,4}
 function course(B, file, now) {
   const L = B.flatMap(lines).map(s => s.replace(/\u00a0/g, ' ').trim()).filter(Boolean), all = L.join('\n'), warn = [], c = { warn };
   c.name = first(L, 'name').replace(/\s+/g, ' '); if (!c.name) { const t = all.match(/[<《〈「\[]?\s*([^\n<《〈「\[]{2,60}?)\s*(?:방과후\s*)?(?:학습|수업|강의|교육)?\s*계획서/); c.name = t && !/강좌명|운영목표|^[\s\d()]*(학년도|학습|수업|강의|교육|방과후|특기적성|프로그램|년|기|\s)+$/.test(t[1]) ? t[1].replace(/^[<\s]+/, '').trim() : ''; }
-  c.teachers = [...new Set(people(first(L, 'who')))].slice(0, 10); c.project = first(L, 'project'); c.rate = (first(L, 'rate').match(/\d[\d,]{3,}/) || [''])[0].replace(/,/g, ''); ['aim', 'method', 'place', 'topic'].forEach(k => c[k] = first(L, k)); { const k = first(L, 'pick'), m = k.match(/^신청자\s*\((.*)\)$/); c.pick = (m ? m[1] : k.replace(/\s*신청자+\s*$/, '')).replace(/\s*(\d+)\s*명$/, (_, n) => { c.size = n; return ''; }).trim(); } c.daily = num((all.match(/1\s*일\s*(\d{1,2})\s*시간/) || [])[1]); c.total = num((all.match(/총\s*(\d{1,3})\s*시간/) || [])[1]);
+  c.teachers = [...new Set(people(first(L, 'who')))].slice(0, 10); c.project = first(L, 'project'); c.rate = (first(L, 'rate').match(/\d[\d,]{3,}/) || [''])[0].replace(/,/g, ''); ['aim', 'method', 'place', 'topic'].forEach(k => c[k] = first(L, k)); { const k = first(L, 'pick'), m = k.match(/^(?:신청자|대상\s*학생\s*전체)\s*\((.*)\)$/); c.pick = (m ? m[1] : k.replace(/\s*신청자+\s*$/, '')).replace(/\s*(\d+)\s*명$/, (_, n) => { c.size = n; return ''; }).trim(); } c.daily = num((all.match(/1\s*일\s*(\d{1,2})\s*시간/) || [])[1]); c.total = num((all.match(/총\s*(\d{1,3})\s*시간/) || [])[1]);
   const tm = file.match(/(?<!\d)(\d)\s*기(?![가-힣])/) || all.match(/(?<!\d)(\d)\s*기\s*방과후/); c.term = tm ? tm[1] + '기' : '';
   // 날짜표: ‘일자’ 칸이 있는 표를 먼저 찾고, 없으면(PDF) 날짜로 시작하는 줄을 읽는다
   const rows = []; let form = '';
@@ -185,4 +185,19 @@ function join(D) {
 function plans(B, file, now) { // 한 계획서에 강좌명이 여러 번 나오면 강좌별로 나눈다. 강좌명 앞의 제목·담당 줄도 그 강좌의 것으로 본다
   const at = []; B.forEach((b, i) => { const n = first(lines(b), 'name'); if (n && at.at(-1)?.n !== n) at.push({ i, n }); }); const cut = at.map((a, k) => { if (!k) return 0; let i = a.i; while (i - 1 > at[k - 1].i && !B[i - 1].g && !(B[i - 1].row && dates(B[i - 1].p)[0]?.i <= 14)) i--; return i; });
   return (at.length > 1 ? cut.map((s, k) => B.slice(s, cut[k + 1])) : [B]).map(x => course(x, file, now));
+}
+// ── 수강생 명단: 엑셀(.xlsx)과 CSV. 머리글(학번·이름·학년·반·번호·핸드폰)을 찾아 읽고, 머리글이 없으면 5자리 학번과 한글 이름을 찾는다
+async function grids(b) {
+  if (b.length > 4 && u32(b, 0) === 0xe011cfd0) fail('xls'); if (u32(b, 0) === 0x04034b50) {
+    const z = zip(b), S = z.names.filter(n => /^xl\/worksheets\/[^/]+\.xml$/i.test(n)).sort((a, c) => (a.match(/\d+/) || [0])[0] - (c.match(/\d+/) || [0])[0]); if (!S.length) fail('kind'); const E = (x, n) => [...x.getElementsByTagNameNS('*', n)], str = x => E(x, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join(''), sx = await z.xml('xl/sharedStrings.xml'), sh = sx ? E(sx, 'si').map(str) : [], out = [];
+    for (const n of S.slice(0, 12)) { const x = await z.xml(n); if (!x) continue; out.push(E(x, 'row').slice(0, 3000).map(r => { const l = []; E(r, 'c').forEach((c, i) => { const m = (c.getAttribute('r') || '').match(/^[A-Z]+/), k = m ? [...m[0]].reduce((a, ch) => a * 26 + ch.charCodeAt(0) - 64, 0) - 1 : i, t = c.getAttribute('t'), v = E(c, 'v')[0]?.textContent ?? ''; if (k < 200) l[k] = (t === 's' ? sh[v] : t === 'inlineStr' ? str(c) : /^\d+\.0+$/.test(v) ? v.split('.')[0] : /^[\d.]+e\+?\d+$/i.test(v) ? String(Number(v)) : v) ?? ''; }); return Array.from(l, v => String(v ?? '').trim()); })); } return out;
+  }
+  let t; try { t = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { t = new TextDecoder('euc-kr').decode(b); } if (/\0/.test(t)) fail('kind'); const sep = (t.split('\n')[0].match(/\t/g) || []).length ? '\t' : ','; return [t.split(/\r?\n/).map(l => { const o = []; let c = '', q = false; for (let i = 0; i < l.length; i++) { const h = l[i]; if (h === '"') { if (q && l[i + 1] === '"') { c += h; i++; } else q = !q; } else if (h === sep && !q) { o.push(c.trim()); c = ''; } else c += h; } o.push(c.trim()); return o; })];
+}
+export async function readRoster(b) {
+  const HD = { no: /^(학번|학생번호)$/, name: /^(이름|성명|학생명|학생이름)$/, g: /^학년$/, c: /^(반|학반|학급)$/, n: /^(번호|번)$/, cls: /^(학년반|소속|학과|학년\/반)$/, tel: /(핸드폰|휴대폰|휴대전화|전화|연락처)/ }, clean = s => String(s || '').replace(/[\s()]/g, ''), out = [], seen = new Set();
+  for (const G of await grids(b)) { const h = G.slice(0, 20).findIndex(r => r.some(v => HD.name.test(clean(v)))), at = {}; if (h >= 0) G[h].forEach((v, i) => { for (const k in HD) if (!(k in at) && HD[k].test(clean(v))) { at[k] = i; break; } });
+    G.slice(h + 1).forEach(r => { const v = k => k in at ? (r[at[k]] || '').trim() : ''; let no = v('no'), name = v('name').replace(/\s+/g, ' '), g = v('g').replace(/\D/g, ''), c = v('c'), cls = v('cls'), p = v('tel').replace(/\D/g, ''); if (h < 0) { no = r.find(x => /^\d{5}$/.test(x)) || ''; name = r.find(x => /^[가-힣]{2,5}$/.test(x)) || ''; p = (r.find(x => /^0?10[-\s]?\d{4}[-\s]?\d{4}$/.test(x)) || '').replace(/\D/g, ''); if (!no || !name) return; }
+      if (!name && !no) return; if (!no && g && /^\d+/.test(c) && /^\d+$/.test(v('n'))) no = g + String(parseInt(c)).padStart(2, '0') + v('n').padStart(2, '0'); if (/^10\d{8}$/.test(p)) p = '0' + p; if (!cls) cls = g && c ? `${g}-${c.replace(/반$/, '')}` : c || (/^\d{5}$/.test(no) ? `${no[0]}-${Number(no.slice(1, 3))}` : ''); if (no && seen.has(no)) return; seen.add(no || name); out.push({ no, name, cls, phone: p }); }); if (out.length) break; }
+  if (!out.length) fail('noroster'); return out;
 }

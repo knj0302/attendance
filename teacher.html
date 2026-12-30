@@ -26,7 +26,7 @@ header button{background:transparent;color:#fff;border-color:#5b74a5;flex:none}
 section{max-width:720px;margin:0 auto;padding:14px 16px}
 #sum{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 #sum button{display:grid;justify-items:center;gap:0;padding:8px 2px;line-height:1.3;font-weight:500;font-size:14px}#sum b{font-size:25px;line-height:1.2}
-#sum button[aria-pressed=true]{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
+.cpk{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.cpk[hidden]{display:none}.cpk button{flex:1 1 auto}.cpk button[aria-pressed=true]{background:var(--navy);border-color:var(--navy);color:#fff}.cpk select{font:inherit;flex:1 1 100%;min-width:0;min-height:48px;padding:8px;border:1px solid #93a0b8;border-radius:10px;background:#fff;color:inherit}#sum button[aria-pressed=true]{border-color:var(--navy);box-shadow:inset 0 0 0 1px var(--navy)}
 .s-ok{color:var(--ok)}.s-late{color:var(--late)}.s-temp{color:var(--temp)}.s-bad{color:var(--bad)}.s-none{color:var(--mute)}
 #q{margin:12px 0}
 #list{display:grid;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -54,7 +54,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
 <main id="reg" style="padding:24px 16px" hidden></main>
 <div id="app" hidden>
   <header><div class="r"><div><h1 id="ttl"></h1><p id="date" class="num"></p></div><button id="out">로그아웃</button></div></header>
-  <section id="p-day"><select id="cs" hidden aria-label="강좌별로 보기" style="font:inherit;width:100%;min-height:48px;padding:8px;border:1px solid #93a0b8;border-radius:10px;background:#fff;margin-bottom:10px"></select><div id="sum" role="group" aria-label="상태별로 보기"></div><input id="q" type="search" placeholder="이름 또는 학번 찾기" aria-label="이름 또는 학번 찾기"><div id="list"></div><p id="net" class="mute" role="status"></p></section>
+  <section id="p-day"><div id="cs" hidden role="group" aria-label="강의 고르기" class="cpk"></div><div id="sum" role="group" aria-label="상태별로 보기"></div><input id="q" type="search" placeholder="이름 또는 학번 찾기" aria-label="이름 또는 학번 찾기"><div id="list"></div><p id="net" class="mute" role="status"></p></section>
   <section id="p-loose" style="max-width:1000px" hidden></section><section id="p-cal" style="max-width:1000px" hidden></section><section id="p-course" style="max-width:1000px" hidden></section><section id="p-staff" style="max-width:1000px" hidden></section>
   <section id="p-doc" hidden><div id="pbar"><button id="pre">새로 불러오기</button><button id="pout" aria-label="작게">－</button><button id="pin2" aria-label="크게">＋</button></div><p id="pmsg" role="status"></p><div id="pwrap" hidden><div id="pbox"><iframe id="paper" title="수업 서류" sandbox="allow-scripts allow-modals"></iframe></div></div></section>
   <nav role="tablist"><button role="tab" data-t="day">오늘 출결</button><button role="tab" data-t="loose">미지정</button><button role="tab" data-t="cal">캘린더</button><button role="tab" data-t="course">강좌·서류</button><button role="tab" data-t="staff" id="tstaff" hidden>선생님 관리</button></nav>
@@ -66,7 +66,7 @@ label{display:grid;gap:4px;margin-bottom:12px;font-weight:600}.msg{min-height:1.
   <div class="act"><button id="ls" class="main">저장</button><button id="lr">기본값으로</button><button data-x>닫기</button></div></dialog>
 <dialog id="ask"><h2 id="at"></h2><p id="ab" style="margin:8px 0 18px"></p><div class="act"><button id="ay" class="main"></button><button data-x>닫기</button></div></dialog>
 <div id="toast" role="status" hidden></div>
-<script src="config.js?v=26.12.30v18"></script><script src="hwpx-tpl.js?v=26.12.30v18"></script><script src="docs.js?v=26.12.30v18"></script><script src="course.js?v=26.12.30v18"></script>
+<script src="config.js?v=26.12.30v19"></script><script src="hwpx-tpl.js?v=26.12.30v19"></script><script src="docs.js?v=26.12.30v19"></script><script src="curri.js?v=26.12.30v19"></script><script src="course.js?v=26.12.30v19"></script>
 <script>
 'use strict';
 // 선생님 휴대폰용 출결 화면. 카메라와 얼굴 정보는 쓰지 않는다. PIN과 연결 코드는 창을 닫으면 사라진다.
@@ -74,7 +74,7 @@ const $ = id => document.getElementById(id), esc = s => String(s ?? '').replace(
 const dayOf = (d = new Date()) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, timeOf = (d = new Date()) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 const OUT = ['결석', '인정결석', '공결'], ST = ['출석', '지각', '조퇴', '인정결석', '결석'];
 const REASON = { key: '연결 정보가 바뀌었습니다. 다시 로그인해 주세요.', pin: 'PIN이 다릅니다.', wait: '여러 번 틀렸습니다. 5분 뒤에 다시 해 주세요.', lock: '여러 번 틀려서 30분 동안 로그인할 수 없습니다.', weak: '선생님 PIN을 짐작하기 어려운 숫자 6~8자리로 바꾼 뒤 다시 로그인해 주세요.', setup: '출결DB의 처음 설정이 필요합니다.', input: '입력한 내용을 확인해 주세요.', gone: '명단에서 이 학생을 찾지 못했습니다.', server: '출결DB를 읽지 못했습니다.', action: '구글 시트의 Apps Script에 Course 파일을 추가하고 새 버전으로 배포해 주세요.', newdev: '이 기기는 처음입니다. 공용 PIN도 함께 넣어 주세요.', guest: '공용 PIN으로는 선생님 등록만 할 수 있습니다. 본인 PIN을 넣어 주세요.', duppin: '이미 등록된 PIN입니다.', dupname: '이미 등록된 이름입니다. 구분할 수 있게 넣어 주세요.', noday: '그 수업일을 찾지 못했습니다. 목록에서 다시 들어와 주세요.', dupday: '그 날짜에는 이미 이 강좌의 수업이 있습니다.', lastday: '하나뿐인 수업일은 휴강으로 뺄 수 없습니다. 날짜를 변경해 주세요.', hasrec: '이미 출결 기록이 있는 날입니다.', moved: '이미 다른 강의로 지정되었거나 지워진 출결입니다. 목록을 새로 불러와 주세요.', nocourse: '강좌를 찾지 못했습니다.', owner: '이 강좌의 강사나 관리자만 고칠 수 있습니다.', holiday: '휴일이 들어 있습니다. ‘일정과 내용 만들기’를 다시 눌러 주세요.', admin: '관리자만 할 수 있습니다.', fixed: '관리자는 고정되어 있어 바꿀 수 없습니다.', samepin: '공용 PIN은 선생님 개인 PIN과 달라야 합니다.', hours: '날짜별 시간의 합이 하루 시수·총 시수와 맞지 않습니다. 일정을 다시 만들어 주세요.' };
-let ses = JSON.parse(sessionStorage.getItem('ft') || 'null'), cfg = {}, courses = [], cf = 'today', students = [], recs = {}, day = '', filter = '', tab = 'day', papers = null, zoom = 0, touched = Date.now(), seen = 0;
+let ses = JSON.parse(sessionStorage.getItem('ft') || 'null'), cfg = {}, courses = [], cf = null, cc = 'today', students = [], recs = {}, day = '', filter = '', tab = 'day', papers = null, zoom = 0, touched = Date.now(), seen = 0;
 async function call(action, body = {}) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), 75000);
   try { const r = await fetch(WEBAPP, { method: 'POST', body: JSON.stringify({ action, key: ses?.key, ...body }), signal: c.signal }), j = await r.json(); if (!j.ok) throw Object.assign(new Error(j.error), { code: j.error }); return j; } finally { clearTimeout(t); }
@@ -91,8 +91,8 @@ const kind = r => !r ? 'none' : r.pending ? 'temp' : OUT.includes(r.status) ? 'b
 const NAME = { ok: '출석', late: '지각·조퇴', bad: '결석', none: '기록 없음' };
 function draw() {
   $('ttl').textContent = cfg.school || '방과후 출결'; const d = new Date(day + 'T00:00'); $('date').textContent = d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
-  const cid = s => recs[s.no]?.cid ?? s.cid ?? ''; $('cs').hidden = !courses.length; $('cs').innerHTML = [['today', '오늘 수업하는 학생'], ...courses.filter(k => k.today).map(k => [k.id, k.title]), ['', '미확인 수업 기록'], ['all', '모든 학생']].map(([v, t]) => `<option value="${esc(v)}"${v === cf ? ' selected' : ''}>${esc(t)}</option>`).join('');
-  const all = students.filter(s => !courses.length || cf === 'all' || (cf === 'today' ? s.cid || recs[s.no] : cf === '' ? recs[s.no] && !cid(s) : cid(s) === cf)).map(s => [s, recs[s.no]]), temp = all.filter(([, r]) => kind(r) === 'temp').length, n = { ok: 0, late: 0, bad: 0, none: 0 };
+  const use = cc = CourseUI.dayPick($('cs'), courses, cf, ses?.name || '', v => { cf = v; draw(); });
+  const all = students.filter(s => CourseUI.inDay(use, courses, s, recs[s.no], recs[s.no]?.cid)).map(s => [s, recs[s.no]]), temp = all.filter(([, r]) => kind(r) === 'temp').length, n = { ok: 0, late: 0, bad: 0, none: 0 };
   // 임시 출결은 확인 전이라도 온 학생이므로 출석·지각에 넣어 센다
   const group = r => !r ? 'none' : OUT.includes(r.status) ? 'bad' : r.status === '출석' ? 'ok' : 'late'; all.forEach(([, r]) => n[group(r)]++);
   $('sum').innerHTML = Object.keys(NAME).map(k => `<button data-k="${k}" aria-pressed="${filter === k}"><b class="num s-${k}">${n[k]}</b>${NAME[k]}</button>`).join('');
@@ -102,7 +102,7 @@ function draw() {
   $('net').innerHTML = `${temp ? `임시 출결 ${temp}명은 본인인지 확인해 주세요. 사진은 태블릿에서 볼 수 있습니다.<br>` : ''}${lim().t ? `오늘은 ${esc(lim().t)}까지 출석 ` : ''}<button id="limb" style="min-height:44px;margin:6px 0">기준시각 변경</button><br><span class="num">${timeOf(new Date(seen))}에 불러옴 · 30초마다 새로 고칩니다</span>`;
   $('limb').onclick = openLimit;
 }
-$('sum').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { filter = filter === b.dataset.k ? '' : b.dataset.k; draw(); } }; $('q').oninput = draw; $('cs').onchange = e => { cf = e.target.value; draw(); };
+$('sum').onclick = e => { const b = e.target.closest('[data-k]'); if (b) { filter = filter === b.dataset.k ? '' : b.dataset.k; draw(); } }; $('q').oninput = draw;
 let busy = false;
 async function sync(loud) { if (!ses || busy) return; busy = true; try { const j = await call('sync'); if (ses && !document.querySelector('dialog[open]')) take(j); } catch (e) { if (e.code === 'key') return logout(why(e)); if (loud) toast(why(e)); else if ($('net')) { const s = $('net').querySelector('span'); if (s) s.textContent = `연결이 끊겼습니다. ${timeOf(new Date(seen))} 기준입니다`; } } finally { busy = false; } }
 setInterval(() => { if (!ses || document.hidden) return; if (Date.now() - touched > 900000) return logout('15분 동안 쓰지 않아 로그아웃했습니다.'); if (tab === 'day') sync(); }, 30000);
@@ -110,7 +110,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden || !se
 addEventListener('pointerdown', () => touched = Date.now(), true); addEventListener('pointerdown', e => { if (e.target.closest?.('button:not(:disabled),select')) try { navigator.vibrate?.(40); } catch {} }, true); addEventListener('input', e => { if (e.target.matches?.('#lpin,#lreg')) try { navigator.vibrate?.(30); } catch {} }, true); addEventListener('input', () => touched = Date.now(), true);
 
 // 로그인
-function logout(m = '') { ses = papers = null; students = []; recs = {}; filter = ''; $('q').value = ''; sessionStorage.removeItem('ft'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('paper').srcdoc = ''; $('list').innerHTML = ''; $('app').hidden = $('reg').hidden = true; $('reg').replaceChildren(); $('p-course').replaceChildren(); $('p-staff').replaceChildren(); $('p-loose').replaceChildren(); $('login').hidden = false; $('lmsg').textContent = m; }
+function logout(m = '') { ses = papers = null; students = []; recs = {}; filter = ''; cf = null; $('q').value = ''; sessionStorage.removeItem('ft'); document.querySelectorAll('dialog[open]').forEach(d => d.close()); $('paper').srcdoc = ''; $('list').innerHTML = ''; $('app').hidden = $('reg').hidden = true; $('reg').replaceChildren(); $('p-course').replaceChildren(); $('p-staff').replaceChildren(); $('p-loose').replaceChildren(); $('login').hidden = false; $('lmsg').textContent = m; }
 $('out').onclick = () => logout();
 const api = { call: (a, b) => call(a, { pin: ses.pin, ...b }), why, toast, ask, students: () => students, changed: () => sync(), me: () => ses.name };
 const D = (() => { try { const d = JSON.parse(localStorage.getItem('ft-dev') || 'null'); if (d?.id) return d; } catch {} return { id: 'P-' + crypto.randomUUID().slice(0, 8), trust: '' }; })();
@@ -134,7 +134,7 @@ async function send(dlg, msg, action, body, done) {
   const b = dlg ? [...dlg.querySelectorAll('.act button')] : []; b.forEach(x => x.disabled = true); if (msg) msg.textContent = '저장하고 있습니다.';
   try { const j = await call(action, { pin: ses.pin, date: day, ...body }); dlg?.close(); take(j); toast(done); papers = null; } catch (e) { if (e.code === 'key') logout(why(e)); else msg ? msg.textContent = why(e) : toast(why(e)); } b.forEach(x => x.disabled = false);
 }
-$('edsave').onclick = () => { const t = $('tl').hidden ? '' : $('etime').value; if (!$('tl').hidden && !t) return $('edm').textContent = '출결 시각을 넣어 주세요.'; if (st === '출석' && lim().t && t > lim().t && okT !== t) { okT = t; return $('edm').textContent = `${lim().t}이 지난 시각입니다. 출석이 맞으면 한 번 더 눌러 주세요.`; } send($('ed'), $('edm'), 'edit', { nos: [no], status: st, time: t, why: $('why').value }, `${st}(으)로 저장했습니다.`); };
+$('edsave').onclick = () => { const t = $('tl').hidden ? '' : $('etime').value; if (!$('tl').hidden && !t) return $('edm').textContent = '출결 시각을 넣어 주세요.'; if (st === '출석' && lim().t && t > lim().t && okT !== t) { okT = t; return $('edm').textContent = `${lim().t}이 지난 시각입니다. 출석이 맞으면 한 번 더 눌러 주세요.`; } send($('ed'), $('edm'), 'edit', { nos: [no], course: courses.some(k => k.id === cc) ? cc : '', status: st, time: t, why: $('why').value }, `${st}(으)로 저장했습니다.`); };
 $('eddel').onclick = async () => { const n = no, s = students.find(s => s.no === n); $('ed').close(); if (await ask('출결 기록을 삭제할까요?', `${s.name} 학생의 오늘 기록이 시트에서 지워집니다.`, '삭제')) send(null, null, 'remove', { nos: [n] }, '기록을 삭제했습니다.'); };
 $('list').onclick = async e => { const { e: ed, y, n } = e.target.dataset; if (ed) openEdit(ed); const s = students.find(s => s.no === (y || n)); if (y && await ask(`${s.name} 학생이 맞나요?`, '임시 출결을 정식 기록으로 바꿉니다.', '본인 확인')) send(null, null, 'approve', { nos: [y] }, '확인했습니다.'); if (n && await ask('임시 출결을 취소할까요?', `${s.name} 학생의 오늘 기록이 시트에서 지워집니다.`, '기록 취소')) send(null, null, 'reject', { nos: [n] }, '기록을 취소했습니다.'); };
 function openLimit() { const x = lim(); $('lib').textContent = `오늘 하루만 바뀝니다.${x.base ? ` 요일 기본값은 ${x.base}입니다.` : ''}`; $('lt').value = x.t; $('lw').value = x.note || ''; $('lim2').textContent = ''; $('li').showModal(); }

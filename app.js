@@ -1,5 +1,5 @@
 'use strict';
-const VER = '26.12.30v18'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
+const VER = '26.12.30v19'; // 화면 버전. 파일을 새로 올릴 때마다 바꾼다
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const two = n => String(n).padStart(2, '0');
@@ -281,7 +281,7 @@ const wk = k => k.week ? `${[...k.week].join('·')}요일 · ` : '', md = d => `
 function choose(L, ment) { $('cdt').textContent = ment || '어느 수업인가요?'; $('cdx').textContent = cur() ? '취소' : '건너뛰기'; $('cl').innerHTML = L.map((k, i) => `<button data-c="${i}" style="min-height:64px;font-size:20px">${esc(k.title)}<br><small style="font-weight:400;font-size:15px;pointer-events:none">${k.on ? '오늘 수업 · ' : ''}${esc(wk(k))}${md(k.from)}~${md(k.to)} · ${esc(k.teachers.join(', '))}</small></button>`).join(''); $('cdlg').showModal(); return new Promise(r => { $('cl').onclick = e => { const i = e.target.dataset.c; if (i) { r(L[i]); $('cdlg').close(); } }; $('cdlg').onclose = () => r(null); }); }
 
 // ───────── 선생님 메뉴
-let tab = 'face', me = { role: 'admin', name: '' }, dayF = 'today';
+let tab = 'face', me = { role: 'admin', name: '' }, dayF = null;
 const api = { call: (a, b) => call(a, { pin, ...b }), why, toast, ask, students: () => [...students.values()], changed: () => sync().catch(() => {}), me: () => me.name };
 function regist(first) { $('tabs').hidden = true; document.querySelectorAll('#admin>section').forEach(s => s.hidden = true); $('p-course').hidden = false; CourseUI.register($('p-course'), { ...api, done: (p, j) => { pin = p || pin; me = j; toast(`${j.name} 선생님으로 등록했습니다. 다음부터 본인 PIN으로 로그인하세요.`); enter(true); }, later: () => { me.later = true; enter(true); } }, first); }
 function enter(on) { if (!on) hold++; admin = true; $('kiosk').hidden = true; $('admin').hidden = false; $('mename').textContent = me.role === 'guest' ? '미등록 선생님' : me.name ? `${me.name} 선생님` : ''; if (me.role === 'guest') return regist(); if (me.role === 'admin' && !me.name && !me.later && me.v) return regist(true); $('tabs').hidden = false; $('tstaff').hidden = me.role !== 'admin' || !me.name; go('face'); vinfo(); sync().catch(() => {}).then(() => vkey ? vaultSync() : offerVault()).catch(() => {}); }
@@ -294,15 +294,15 @@ async function draw() {
     $('flist').innerHTML = l.map(s => { const y = hasFace(s.no); return `<article><div><b>${esc(s.name)}</b> <span class="mute">${esc(sno(s.no))}</span><br><span class="${y ? 'on' : 'off'}">${y ? '얼굴 등록됨' : '얼굴 미등록'}</span>${s.phone ? '' : ' · <span class="off">핸드폰 번호 없음</span>'}</div><button data-i="${esc(s.no)}">정보 수정</button><button data-f="${esc(s.no)}"${y ? '' : ' class="main"'}>${y ? '다시 등록' : '얼굴 등록'}</button>${y ? `<button class="bad" data-d="${esc(s.no)}">삭제</button>` : ''}</article>`; }).join('') || '<p class="mute">학생이 없습니다. 구글 시트의 ‘학생명단’에 학번, 이름, 핸드폰 번호를 넣은 뒤 ‘명단 새로 불러오기’를 눌러 주세요.</p>';
   } else {
     const q0 = lim(); $('dlim').textContent = `오늘 ${q0.t}까지 출석${q0.base && q0.base !== q0.t ? ` (기본 ${q0.base}${q0.note ? ' · ' + q0.note : ''})` : ''}`;
-    $('dcs').hidden = !courses.length; $('dcs').innerHTML = [['today', '오늘 수업하는 학생'], ...courses.filter(k => k.today).map(k => [k.id, k.title]), ['', '미확인 수업 기록'], ['all', '모든 학생']].map(([v, t]) => `<option value="${esc(v)}"${v === dayF ? ' selected' : ''}>${esc(t)}</option>`).join('');
-    const inF = s => !courses.length || dayF === 'all' || (dayF === 'today' ? s.cid || recOf(s.no) : dayF === '' ? recOf(s.no) && !cidOf(s.no) : cidOf(s.no) === dayF);
+    dayC = CourseUI.dayPick($('dcs'), courses, dayF, me.name, v => { dayF = v; draw(); });
+    const inF = s => CourseUI.inDay(dayC, courses, s, recOf(s.no), recOf(s.no)?.cid);
     const day = today, l = [...students.values()].filter(inF).map(s => [s, recOf(s.no)]), c = k => l.filter(([, r]) => r?.status === k).length, pend = l.filter(([, r]) => r?.pending); $('dsum').textContent = `출석 ${c('출석')} · 지각 ${c('지각')}${['조퇴', '인정결석', '공결', '결석'].filter(c).map(k => ` · ${k} ${c(k)}`).join('')} · 기록 없음 ${l.filter(([, r]) => !r).length}`; $('okall').hidden = !pend.length;
     const pics = new Map(await Promise.all(pend.map(async ([s]) => [s.no, await lockGet('photos', day + '_' + s.no).catch(() => null)]))); if (!admin || tab !== 'day') return;
     const ord = r => !r ? 2 : r.pending ? 0 : 1; l.sort((a, b) => ord(a[1]) - ord(b[1]) || (a[1]?.sec || '').localeCompare(b[1]?.sec || '')); // 임시 → 기록 있음 → 기록 없음
     $('dlist').innerHTML = l.map(([s, r]) => `<article>${pics.get(s.no) ? `<img src="${esc(pics.get(s.no))}" alt="임시 출결 때 찍힌 사진">` : ''}<div><b>${esc(s.name)}</b> <span class="mute">${esc(sno(s.no))}</span><br><span class="${!r ? 'mute' : r.status === '출석' && !r.pending ? 'on' : 'off'}">${r ? `${esc(r.time)} ${esc(r.status)}${r.pending ? ' (임시)' : ''}` : '기록 없음'}</span></div>${r?.pending ? `<div style="display:grid;gap:6px"><button class="main" data-y="${esc(s.no)}">본인 확인</button><button class="bad" data-n="${esc(s.no)}">기록 취소</button></div>` : r ? `<button data-e="${esc(s.no)}">정정</button>` : `<button data-a="${esc(s.no)}">등록</button>`}</article>`).join('');
   }
 }
-$('dcs').onchange = e => { dayF = e.target.value; draw(); }; $('q').oninput = draw; $('reload').onclick = () => sync().then(() => toast('명단을 새로 불러왔습니다.'), e => toast(why(e)));
+let dayC = 'today'; $('q').oninput = draw; $('reload').onclick = () => sync().then(() => toast('명단을 새로 불러왔습니다.'), e => toast(why(e)));
 async function confirmTemp(nos, yes) { try { if (queue.length) await sync(); const day = today; take(await call(yes ? 'approve' : 'reject', { pin, date: day, nos })); for (const n of nos) await box.del('photos', day + '_' + n); toast(yes ? '확인했습니다. 시트에도 반영했습니다.' : '기록을 취소했습니다.'); } catch (e) { toast(why(e)); } }
 $('dlist').onclick = async e => { const { y, n, e: ed, a } = e.target.dataset; if (ed) openEdit(ed); if (a) openEdit(null, a); if (y) { e.target.disabled = true; await confirmTemp([y], true); draw(); } if (n && await ask('임시 출결을 취소할까요?', `${students.get(n).name} 학생의 오늘 기록이 시트에서 지워집니다.`, '기록 취소')) confirmTemp([n], false); };
 $('okall').onclick = async () => { const nos = [...students.keys()].filter(n => recOf(n)?.pending); if (await ask(`${nos.length}명을 모두 확인할까요?`, '사진을 보고 본인이 맞는지 확인한 뒤 눌러 주세요. 확인하면 사진은 지워집니다.', '모두 확인')) confirmTemp(nos, true); };
@@ -380,7 +380,7 @@ function openEdit(no, pre) {
   $('edt').textContent = no ? `${s.name} 출결 정정` : '직접 출결 등록'; $('edsub').textContent = no ? `${sno(s.no)} · 지금 기록: ${r.time} ${r.status}` : '오늘 기록이 없는 학생만 나옵니다. 여러 명을 함께 고를 수 있습니다.';
   $('pick').hidden = !!no; $('eddel').hidden = !no; $('pq').value = $('why').value = ''; $('etime').value = r?.time || timeOf(); setSt(r?.status || judge(timeOf(), no || pre)); $('edmsg').dataset.ok = ''; $('edsave').textContent = '저장'; if (!no) picks(); $('edit').showModal();
 }
-const noRec = () => [...students.values()].filter(s => !recOf(s.no)), hitQ = s => { const q = $('pq').value.trim(); return !q || s.no.includes(q) || s.name.includes(q); };
+const noRec = () => { const k = courses.find(k => k.id === dayC); return [...students.values()].filter(s => !recOf(s.no)).sort((a, b) => k ? !!k.roster?.includes(b.no) - !!k.roster?.includes(a.no) : 0); }, hitQ = s => { const q = $('pq').value.trim(); return !q || s.no.includes(q) || s.name.includes(q); };
 function picks() { $('plist').innerHTML = noRec().filter(hitQ).map(s => `<label><input type="checkbox" value="${esc(s.no)}"${ed.sel.has(s.no) ? ' checked' : ''}><span>${esc(s.name)}<br><span class="mute" style="font-size:14px">${esc(sno(s.no))}</span></span></label>`).join('') || '<p class="mute">해당하는 학생이 없습니다.</p>'; $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; }
 $('pq').oninput = picks; $('plist').onchange = e => { e.target.checked ? ed.sel.add(e.target.value) : ed.sel.delete(e.target.value); $('edsave').textContent = ed.sel.size ? `${ed.sel.size}명 등록` : '등록'; };
 $('pall').onclick = () => { const l = noRec().filter(hitQ), all = l.every(s => ed.sel.has(s.no)); l.forEach(s => all ? ed.sel.delete(s.no) : ed.sel.add(s.no)); picks(); };
@@ -394,7 +394,7 @@ $('edsave').onclick = () => {
   const nos = ed.no ? [ed.no] : [...ed.sel], t = $('tl').hidden ? '' : $('etime').value;
   if (!nos.length) return $('edmsg').textContent = '학생을 골라 주세요.'; if (!$('tl').hidden && !t) return $('edmsg').textContent = '출결 시각을 넣어 주세요.';
   if (ed.st === '출석' && !students.get(nos[0])?.late && t > lim().t) { if ($('edmsg').dataset.ok !== t) { $('edmsg').dataset.ok = t; return $('edmsg').textContent = `${lim().t}이 지난 시각입니다. 그래도 출석으로 저장하려면 한 번 더 눌러 주세요.`; } }
-  $('edmsg').dataset.ok = ''; change('edit', { nos, course: cur()?.id || '', status: ed.st, time: t, why: $('why').value }, `${nos.length > 1 ? nos.length + '명을' : students.get(nos[0]).name + ' 학생을'} ${ed.st}(으)로 저장했습니다.`);
+  $('edmsg').dataset.ok = ''; change('edit', { nos, course: courses.some(k => k.id === dayC) ? dayC : cur()?.id || '', status: ed.st, time: t, why: $('why').value }, `${nos.length > 1 ? nos.length + '명을' : students.get(nos[0]).name + ' 학생을'} ${ed.st}(으)로 저장했습니다.`);
 };
 $('eddel').onclick = async () => { const no = ed.no; if (await ask('출결 기록을 삭제할까요?', `${students.get(no).name} 학생의 오늘 기록이 시트에서 지워지고 ‘기록 없음’이 됩니다. 다시 얼굴을 인식하면 그 시각으로 새로 기록됩니다.`, '삭제')) change('remove', { nos: [no] }, '기록을 삭제했습니다.'); };
 // 날짜별 출석 기준시각
